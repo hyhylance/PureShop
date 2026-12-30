@@ -78,9 +78,7 @@ public final class PddTabBarCleaner {
                 HookKit.installMethod(module, F_TAB, "底栏净化", "PddTabView#e", e, chain -> {
                     if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
                         Object thiz = chain.getThisObject();
-                        if (thiz instanceof View) {
-                            ((View) thiz).setBackgroundColor(android.graphics.Color.TRANSPARENT);
-                        }
+                        if (thiz instanceof View) ensureTransparentBg((View) thiz);
                         return null;
                     }
                     return chain.proceed();
@@ -92,9 +90,7 @@ public final class PddTabBarCleaner {
                     Object res = chain.proceed();
                     if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
                         Object thiz = chain.getThisObject();
-                        if (thiz instanceof View) {
-                            ((View) thiz).setBackgroundColor(android.graphics.Color.TRANSPARENT);
-                        }
+                        if (thiz instanceof View) ensureTransparentBg((View) thiz);
                     }
                     return res;
                 });
@@ -150,11 +146,7 @@ public final class PddTabBarCleaner {
             });
         } else {
             if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
-                android.graphics.drawable.Drawable bg = tabView.getBackground();
-                if (!(bg instanceof android.graphics.drawable.ColorDrawable)
-                    || ((android.graphics.drawable.ColorDrawable) bg).getColor() != android.graphics.Color.TRANSPARENT) {
-                    tabView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-                }
+                ensureTransparentBg(tabView);
             }
             FloatingBarController.notifySelection(tabView);
         }
@@ -179,6 +171,14 @@ public final class PddTabBarCleaner {
             if (hideBadges) {
                 hideBadgeChildren(item);
             }
+        }
+    }
+
+    private static void ensureTransparentBg(View v) {
+        android.graphics.drawable.Drawable bg = v.getBackground();
+        if (!(bg instanceof android.graphics.drawable.ColorDrawable)
+            || ((android.graphics.drawable.ColorDrawable) bg).getColor() != android.graphics.Color.TRANSPARENT) {
+            v.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         }
     }
 

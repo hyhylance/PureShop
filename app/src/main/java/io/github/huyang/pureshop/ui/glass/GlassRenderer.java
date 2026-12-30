@@ -75,6 +75,7 @@ public final class GlassRenderer {
     private float loX = 0.5f, loY = 0.5f, hiX = 0.5f, hiY = 0.5f;
     private float lastPageX = Float.NaN, lastPageY = Float.NaN;
     private boolean baseDirty = true, selDirty = true, ready = false, broken = false;
+    private boolean webViewMode = false;
 
     public GlassRenderer() {
         erasePaint.setBlendMode(BlendMode.CLEAR);
@@ -144,20 +145,41 @@ public final class GlassRenderer {
         selDirty = true;
     }
 
+    private static boolean hasVisibleWebView(View v) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return false;
+        String cn = v.getClass().getName();
+        if (cn.contains("WebView")) return true;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (hasVisibleWebView(vg.getChildAt(i))) return true;
+            }
+        }
+        return false;
+    }
+
     public boolean prepare(View source, int screenX, int screenY) {
         if (broken || width <= 0 || height <= 0) return false;
         try {
             int bg = night ? 0xFF111111 : 0xFFF7F7F7;
-            if (source == null) {
-                if (!ready || !page.hasDisplayList()) {
+            boolean updated = false;
+            if (source == null || hasVisibleWebView(source)) {
+                // Avoid re-recording live Chromium/Mecox WebView display lists via drawChild on every preDraw,
+                // which double-invokes the WebView HWUI functor and causes visible screen/bar flicker.
+                if (!ready || !webViewMode || !page.hasDisplayList()) {
                     loX = 0.5f;
                     loY = 0.5f;
                     hiX = width + 2 * margin - 0.5f;
                     hiY = height + 2 * margin - 0.5f;
                     record(page, c -> c.drawColor(bg));
+                    webViewMode = true;
                     ready = true;
+                    invalidateMaterials();
+                    updated = true;
                 }
             } else if (source.isAttachedToWindow() && source.isShown() && source.getWidth() > 0 && source.getHeight() > 0) {
+                boolean leftWebView = webViewMode;
+                webViewMode = false;
                 source.getLocationOnScreen(srcLoc);
                 float dx = screenX - srcLoc[0];
                 float dy = screenY - srcLoc[1];
@@ -175,7 +197,7 @@ public final class GlassRenderer {
                 loY = ly;
                 hiX = hx;
                 hiY = hy;
-                if (!ready || dx != lastPageX || dy != lastPageY || source.isDirty() || !page.hasDisplayList()) {
+                if (!ready || leftWebView || dx != lastPageX || dy != lastPageY || source.isDirty() || !page.hasDisplayList()) {
                     lastPageX = dx;
                     lastPageY = dy;
                     if (capture == null) capture = new GlassSourceCapture(source.getContext().getApplicationContext());
@@ -185,10 +207,11 @@ public final class GlassRenderer {
                         c.clipRect(0, 0, source.getWidth(), source.getHeight());
                         capture.record(c, source);
                     });
+                    updated = true;
                 }
                 ready = true;
             }
-            return ready && page.hasDisplayList();
+            return updated;
         } catch (Throwable t) {
             fail(t);
             return false;

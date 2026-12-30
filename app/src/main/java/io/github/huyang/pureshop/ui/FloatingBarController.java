@@ -11,6 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.TabWidget;
 import io.github.huyang.pureshop.core.PrefsStore;
+import io.github.huyang.pureshop.core.ReflectUtil;
 import io.github.huyang.pureshop.core.State;
 import io.github.huyang.pureshop.ui.glass.GlassBackdropView;
 
@@ -178,6 +179,7 @@ public final class FloatingBarController {
         private final List<View> hiddenViews = new ArrayList<>();
         private final List<Integer> hiddenOrigVis = new ArrayList<>();
         private final List<Float> hiddenOrigAlpha = new ArrayList<>();
+        private final List<View> shiftedViews = new ArrayList<>();
         private ViewGroup glassParent;
         private GlassBackdropView glass;
         private FloatingTabGesture gesture;
@@ -547,6 +549,67 @@ public final class FloatingBarController {
                 int g = Math.round(st.gapDp * density);
                 syncPddOverlayLayout(w, h, g);
             }
+            adjustTabContentPositions();
+        }
+
+        private void shiftY(View v, float dy) {
+            if (v == null) return;
+            if (!shiftedViews.contains(v)) shiftedViews.add(v);
+            if (Math.abs(v.getTranslationY() - dy) > 0.25f) {
+                v.setTranslationY(dy);
+            }
+        }
+
+        /** Vertically centers icons, badges, and labels inside the floating capsule (matching PDD). */
+        private void adjustTabContentPositions() {
+            if (tabRow == null) return;
+            if (mode == Mode.TAOBAO) {
+                float iconDy = -5f * density;
+                for (int i = 0; i < tabRow.getChildCount(); i++) {
+                    View item = tabRow.getChildAt(i);
+                    if (!(item instanceof ViewGroup)) continue;
+                    ViewGroup vg = (ViewGroup) item;
+                    vg.setClipChildren(false);
+                    vg.setClipToPadding(false);
+                    Object icon = ReflectUtil.getFieldValue(item, "mIconView");
+                    if (icon instanceof View) shiftY((View) icon, iconDy);
+                    Object fg = ReflectUtil.getFieldValue(item, "mIconForegroundView");
+                    if (fg instanceof View) shiftY((View) fg, iconDy);
+                    Object msg = ReflectUtil.getFieldValue(item, "mMessageView");
+                    if (msg instanceof View) shiftY((View) msg, iconDy);
+                    Object title = ReflectUtil.getFieldValue(item, "mTitleView");
+                    if (title instanceof View) shiftY((View) title, 0f);
+                }
+            } else if (mode == Mode.JD) {
+                float iconDy = -2.5f * density;
+                float textDy = -6.5f * density;
+                for (int i = 0; i < tabRow.getChildCount(); i++) {
+                    View btn = tabRow.getChildAt(i);
+                    if (!(btn instanceof ViewGroup)) continue;
+                    ViewGroup bvg = (ViewGroup) btn;
+                    bvg.setClipChildren(false);
+                    bvg.setClipToPadding(false);
+                    adjustJdButtonChildren(bvg, iconDy, textDy);
+                }
+            }
+        }
+
+        private void adjustJdButtonChildren(ViewGroup vg, float iconDy, float textDy) {
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View ch = vg.getChildAt(i);
+                if (ch == null) continue;
+                String cn = ch.getClass().getSimpleName();
+                if (cn.equals("AiNavigationIconView") || cn.equals("AiRedPointView")) {
+                    shiftY(ch, iconDy);
+                } else if (ch instanceof android.widget.TextView) {
+                    shiftY(ch, textDy);
+                } else if (ch instanceof ViewGroup && cn.equals("RelativeLayout")) {
+                    ViewGroup rvg = (ViewGroup) ch;
+                    rvg.setClipChildren(false);
+                    rvg.setClipToPadding(false);
+                    adjustJdButtonChildren(rvg, iconDy, textDy);
+                }
+            }
         }
 
         void syncSelection() {
@@ -627,6 +690,10 @@ public final class FloatingBarController {
                 hiddenViews.clear();
                 hiddenOrigVis.clear();
                 hiddenOrigAlpha.clear();
+                for (View sv : shiftedViews) {
+                    if (sv != null) sv.setTranslationY(0f);
+                }
+                shiftedViews.clear();
                 hostBar.setBackground(origHostBg);
                 hostBar.setWillNotDraw(false);
                 hostBar.setPadding(hostBar.getPaddingLeft(), origPaddingTop,
