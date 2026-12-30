@@ -42,15 +42,34 @@
 | 开屏 / 弹窗拦截 | `PddPurifier` | `SplashConfig#getShowTimes` 置零、`PopupManager`（记录来源 + 关键词/全拦截） | 开 / 关 |
 | 个人中心净化 | `PddPersonalCleaner` | 隐藏「个人中心」底部商品推荐（`SpringListView` 内 `ScrollSpeedOptProductListView` 容器）及中部「广告图」横幅；长按网格中的「设置」打开模块面板 | 开 |
 | 聊天/消息页商品推荐隐藏 | `PddChatCleaner` | 隐藏「聊天」页底部商品推荐（`ChatParentProductListView` 内 `ScrollSpeedOptProductListView` 容器）并禁用嵌套上拉，完整保留全部聊天会话 | 开 |
-| 首页返回确认弹窗 | `PddHomeBackGuard` | 拦截 `MainFrameActivity#onBackPressed` / `HomeFragment#onBackPressed` / `onKeyDown`，弹「刷新 / 取消」并提示再次返回退出拼多多；「刷新」调用 `onBottomDoubleTap` 与列表回顶；支持「取消下拉刷新」 | 开 |
+| 首页返回确认弹窗 | `PddHomeBackGuard` | 拦截 `MainFrameActivity#onBackPressed` / `HomeFragment#onBackPressed` / `onKeyDown`（严格校验首页根栈），弹「刷新 / 取消」并提示再次返回退出拼多多；「刷新」调用 `onBottomDoubleTap` 与列表回顶；支持「取消下拉刷新」 | 开 |
 | 底栏精简、角标与液态玻璃 | `PddTabBarCleaner` / `FloatingBarController` | 动态发现并隐藏 `PddTabView` / `TabRelativeLayout`（保护「首页」「个人中心」）、隐藏 `HomeTextView` 角标与红点、拦截 `PddTabView#e/#o` 白底绘制以启用透明 AGSL 液态玻璃悬浮底栏（含实时预览） | 可选 |
+
+### 4. 美团 (`com.sankuai.meituan` `12.71.402`, `versionCode=1200710402`)
+
+| 模块 | 类 | 挂载目标 / 说明 | 默认状态 |
+| --- | --- | --- | --- |
+| 开屏 / 弹窗 / 下拉刷新 | `MeituanPurifier` | `MTSplashAd#showAd`、`MSCPopupFragment`、`PullToRefreshView` | 开 / 关 / 关 |
+| 购物车与我的推荐隐藏 | `MeituanMineCartCleaner` | 隐藏「我的」（`MRNXTabFragment` RN Fabric）及「购物车」（`MSCTabFragment`）底部商品推荐；长按「我的」右上角「设置」打开模块面板 | 开 |
+| 首页返回确认弹窗 | `MeituanHomeBackGuard` | 拦截 `MainActivity#onBackPressed`（严格校验 `HomepageMbcFragment` 根栈） | 开 |
+| 底栏精简 & 液态玻璃 | `MeituanTabBarCleaner` / `FloatingBarController` | 动态发现并隐藏 `TabBlockV2` / `PTLinearLayout` 标签、角标隐藏、AGSL 液态玻璃悬浮底栏 | 可选 |
+
+### 5. 淘宝闪购 (`me.ele` `12.12.39`, `versionCode=1634`)
+
+| 模块 | 类 | 挂载目标 / 说明 | 默认状态 |
+| --- | --- | --- | --- |
+| 开屏 / 弹窗 / 下拉刷新 | `ElePurifier` / `EleMineCleaner` | `SplashFrameLayout` + `mtop.alsc.eleme.bootup.screen.data.get`、`elepoplayer` + `mtop.alsc.eleme.homepage.popup`、`TMSEmbedSwipeRefreshWrapperLayout` / `EMSwipeRefreshLayout` | 开 / 关 / 关 |
+| 我的页面商品推荐隐藏 | `EleMineCleaner` | 仅在 `PersonalCenterWeexFragment` 可见期间清空 `mtop.relationrecommend.*` 推荐响应，不影响首页推荐 | 开 |
+| 首页返回不刷新 | 设置页置灰显示 | 淘宝闪购原生返回首页不会自动刷新，开关置灰并提示「已默认支持」 | 默认支持 |
+| 首页返回确认弹窗 | `EleHomeBackGuard` | 拦截 `Launcher#onBackPressed`（严格校验 `HomeTMSFragment` 根栈） | 开 |
+| 底栏精简 & 液态玻璃 | `EleTabBarCleaner` / `FloatingBarController` | 拦截 `HomeTab` 标签与角标/气泡/强运营图标、AGSL 液态玻璃悬浮底栏 | 可选 |
 
 ## 从 TaoCoinX 迁移
 
 由于模块包名已由 `io.github.huyang.taocoinx` 变更为 `io.github.huyang.pureshop`：
 1. 安装 `build/PureShop.apk`。
 2. 在 LSPosed 管理器中 **停用或卸载旧版 `TaoCoinX`**。
-3. 启用 **`PureShop`** 并确认作用域已勾选 `淘宝`、`京东`、`拼多多`。
+3. 启用 **`PureShop`** 并确认作用域已勾选 `淘宝`、`京东`、`拼多多`、`美团`、`淘宝闪购`。
 4. 重启对应应用即可生效（各宿主独立保存在 `<filesDir>/pureshop/prefs.json`）。
 
 ## 构建方式

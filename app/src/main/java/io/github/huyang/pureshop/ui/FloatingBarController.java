@@ -28,7 +28,7 @@ import java.util.List;
  *   ALIGN_PARENT_BOTTOM | CENTER_HORIZONTAL, clears tab backgrounds & 1px divider, extends page)
  */
 public final class FloatingBarController {
-    public enum Mode { TAOBAO, JD, PDD }
+    public enum Mode { TAOBAO, JD, PDD, MEITUAN, ELE }
 
     private static final String TAG_GLASS = "pureshop_bar_glass";
     private static final String TAG_GESTURE = "pureshop_bar_gesture";
@@ -296,8 +296,12 @@ public final class FloatingBarController {
                 applyTaobao();
             } else if (mode == Mode.JD) {
                 applyJd();
-            } else {
+            } else if (mode == Mode.PDD) {
                 applyPdd();
+            } else if (mode == Mode.MEITUAN) {
+                applyGenericFrame(false, "美团");
+            } else if (mode == Mode.ELE) {
+                applyGenericFrame(true, "淘宝闪购");
             }
         }
 
@@ -446,6 +450,44 @@ public final class FloatingBarController {
             State.log("拼多多底栏悬浮液态玻璃已启用");
         }
 
+        /** Shared FrameLayout-based floating glass bar applier for Meituan (TabBlockV2) and Taobao Flash (HomeTab). */
+        private void applyGenericFrame(boolean hideDividerByBg, String label) {
+            if (tabRow == null) return;
+            // Hide native solid bar background & 1px divider inside hostBar (non-tabRow plain View children)
+            for (int i = 0; i < hostBar.getChildCount(); i++) {
+                View ch = hostBar.getChildAt(i);
+                if (ch == null || ch == tabRow) continue;
+                if (ch.getClass() == View.class) {
+                    hideTemp(ch, View.INVISIBLE);
+                }
+            }
+            if (hideDividerByBg) ensureTransparentBg(tabRow);
+            ensureTransparentBg(hostBar);
+
+            View safeSource = sourceOverride != null && !containsView(sourceOverride, hostBar)
+                ? sourceOverride
+                : findSafeSourceSibling(hostBar);
+            pageContainer = safeSource;
+
+            disableClips(origParent, hostBar, tabRow);
+            removeStaleOverlays(hostBar);
+            glassParent = hostBar;
+            glass = new GlassBackdropView(ctx, tabRow);
+            glass.setTag(TAG_GLASS);
+            glass.setSource(safeSource != null && !containsView(safeSource, hostBar) ? safeSource : null);
+            hostBar.addView(glass, 0, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            gesture = new FloatingTabGesture(tabRow, glass);
+            gesture.setTag(TAG_GESTURE);
+            hostBar.addView(gesture, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            tabRow.addOnLayoutChangeListener(layoutListener);
+            applied = true;
+            State.log(label + "底栏悬浮液态玻璃已启用");
+        }
+
         private void clearPddTabBackgrounds(ViewGroup tv) {
             ensureTransparentBg(tv);
             for (int i = 0; i < tv.getChildCount(); i++) {
@@ -588,6 +630,14 @@ public final class FloatingBarController {
             glass.motion.setSelectionViewport(-hostBar.getLeft() + edge,
                 (origParent != null ? origParent.getWidth() : w) - hostBar.getLeft() - edge);
             if (mode == Mode.TAOBAO && glass.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) glass.getLayoutParams();
+                int m = -glass.getHalo();
+                if (lp.leftMargin != m) {
+                    lp.setMargins(m, m, m, m);
+                    glass.setLayoutParams(lp);
+                }
+            } else if ((mode == Mode.JD || mode == Mode.MEITUAN || mode == Mode.ELE)
+                && glass.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) glass.getLayoutParams();
                 int m = -glass.getHalo();
                 if (lp.leftMargin != m) {

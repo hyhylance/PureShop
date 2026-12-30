@@ -3,7 +3,9 @@ package io.github.huyang.pureshop.core;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import io.github.huyang.pureshop.host.ele.EleHost;
 import io.github.huyang.pureshop.host.jd.JdHost;
+import io.github.huyang.pureshop.host.meituan.MeituanHost;
 import io.github.huyang.pureshop.host.pdd.PddHost;
 import io.github.huyang.pureshop.host.taobao.TaobaoHost;
 import io.github.huyang.pureshop.ui.FloatingBarController;
@@ -95,6 +97,12 @@ public final class MainEntry extends XposedModule {
             case PDD:
                 PddHost.install(this, cl);
                 break;
+            case MEITUAN:
+                MeituanHost.install(this, cl);
+                break;
+            case ELE:
+                EleHost.install(this, cl);
+                break;
             default:
                 break;
         }
@@ -180,6 +188,12 @@ public final class MainEntry extends XposedModule {
         }
         if (State.currentHost == HostApp.PDD) {
             return cls.equals("com.xunmeng.pinduoduo.ui.activity.MainFrameActivity");
+        }
+        if (State.currentHost == HostApp.MEITUAN) {
+            return cls.equals("com.meituan.android.pt.homepage.activity.MainActivity");
+        }
+        if (State.currentHost == HostApp.ELE) {
+            return cls.equals("me.ele.Launcher");
         }
         return false;
     }

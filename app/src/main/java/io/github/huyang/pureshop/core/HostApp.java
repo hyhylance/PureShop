@@ -7,6 +7,8 @@ public enum HostApp {
     TAOBAO("com.taobao.taobao", "淘宝", "Taobao", "淘", 0xFFFF6600),
     JD("com.jingdong.app.mall", "京东", "JD", "京", 0xFFE1251B),
     PDD("com.xunmeng.pinduoduo", "拼多多", "PDD", "拼", 0xFFE02E24),
+    MEITUAN("com.sankuai.meituan", "美团", "Meituan", "美", 0xFFFFD101),
+    ELE("me.ele", "淘宝闪购", "TaobaoFlash", "闪", 0xFFFF5000),
     UNKNOWN("", "购物应用", "Unknown", "净", 0xFF4C87F7);
 
     public final String pkg;

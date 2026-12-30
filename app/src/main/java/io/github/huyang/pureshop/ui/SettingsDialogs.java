@@ -103,7 +103,11 @@ public final class SettingsDialogs {
                 ? "屏蔽冷启动 TopShowBootImage 广告与下载"
                 : host == HostApp.JD
                     ? "跳过 JD ADActivity / BaseSplashView 开屏广告"
-                    : "将 SplashConfig 展示次数置零以跳过开屏";
+                    : host == HostApp.MEITUAN
+                        ? "拦截美团 MTSplashAd 开屏广告展示"
+                        : host == HostApp.ELE
+                            ? "屏蔽淘宝闪购开屏视图与 bootup 广告接口"
+                            : "将 SplashConfig 展示次数置零以跳过开屏";
             root.addView(SettingsWidgets.switchRow(act, pad,
                 "跳过开屏广告", splashDesc,
                 true, PrefsStore.getBool(app, State.KEY_SKIP_SPLASH, true), true,
@@ -134,7 +138,11 @@ public final class SettingsDialogs {
                 ? "按关键词拦截 PopLayer 活动弹窗，点齿轮配置"
                 : host == HostApp.JD
                     ? "拦截 RecommendXPoplayer 活动弹窗，点齿轮配置"
-                    : "拦截 PopupManager 活动弹窗，点齿轮配置";
+                    : host == HostApp.MEITUAN
+                        ? "拦截 MSCPopupFragment 活动弹窗，点齿轮配置"
+                        : host == HostApp.ELE
+                            ? "拦截 elepoplayer 与弹窗接口，点齿轮配置"
+                            : "拦截 PopupManager 活动弹窗，点齿轮配置";
             root.addView(SettingsWidgets.switchRow(act, pad,
                 "弹窗屏蔽", popDesc,
                 true, PrefsStore.getBool(app, State.KEY_POP_BLOCK_ENABLED, false), true,
@@ -262,6 +270,64 @@ public final class SettingsDialogs {
                 root.addView(SettingsWidgets.switchRow(act, pad,
                     "底栏定制与液态玻璃", fbDescPdd,
                     true, fbOnPdd, true,
+                    UiStyle.ActionIcon.SETTINGS, () -> showBottomBarDialog(act, app),
+                    null, null, null,
+                    v -> PrefsStore.putBool(app, State.KEY_FLOATING_BAR_ENABLED, v)).row);
+            } else if (host == HostApp.MEITUAN) {
+                root.addView(SettingsWidgets.switchRow(act, pad,
+                    "隐藏购物车商品推荐", "隐藏购物车页面底部双列商品推荐流",
+                    true, PrefsStore.getBool(app, State.KEY_HIDE_MT_CART_RECOMMEND, true), true,
+                    null, null, null, null, null,
+                    v -> PrefsStore.putBool(app, State.KEY_HIDE_MT_CART_RECOMMEND, v)).row);
+
+                root.addView(SettingsWidgets.switchRow(act, pad,
+                    "隐藏我的页面商品推荐", "隐藏「我的」底部双列商品推荐流（长按右上角「设置」打开面板）",
+                    true, PrefsStore.getBool(app, State.KEY_HIDE_MT_MINE_RECOMMEND, true), true,
+                    null, null, null, null, null,
+                    v -> PrefsStore.putBool(app, State.KEY_HIDE_MT_MINE_RECOMMEND, v)).row);
+
+                root.addView(SettingsWidgets.switchRow(act, pad,
+                    "首页返回刷新确认", "在首页按返回弹「刷新 / 取消」，再次返回退出美团",
+                    true, PrefsStore.getBool(app, State.KEY_HOME_BACK_DIALOG, true), true,
+                    null, null, null, null, null,
+                    v -> PrefsStore.putBool(app, State.KEY_HOME_BACK_DIALOG, v)).row);
+
+                boolean fbOnMt = PrefsStore.getBool(app, State.KEY_FLOATING_BAR_ENABLED, false);
+                String fbDescMt = Build.VERSION.SDK_INT >= 33
+                    ? "液态玻璃悬浮底栏、实时预览、红点与标签隐藏"
+                    : "半透明悬浮底栏、红点与标签隐藏（Android 13+ 支持折射）";
+                root.addView(SettingsWidgets.switchRow(act, pad,
+                    "底栏定制与液态玻璃", fbDescMt,
+                    true, fbOnMt, true,
+                    UiStyle.ActionIcon.SETTINGS, () -> showBottomBarDialog(act, app),
+                    null, null, null,
+                    v -> PrefsStore.putBool(app, State.KEY_FLOATING_BAR_ENABLED, v)).row);
+            } else if (host == HostApp.ELE) {
+                root.addView(SettingsWidgets.switchRow(act, pad,
+                    "隐藏我的页面商品推荐", "拦截「我的」页 Mtop 推荐流，不影响首页推荐",
+                    true, PrefsStore.getBool(app, State.KEY_HIDE_ELE_MINE_RECOMMEND, true), true,
+                    null, null, null, null, null,
+                    v -> PrefsStore.putBool(app, State.KEY_HIDE_ELE_MINE_RECOMMEND, v)).row);
+
+                root.addView(SettingsWidgets.switchRow(act, pad,
+                    "首页返回不刷新", "已默认支持（淘宝闪购原生返回首页不会自动刷新）",
+                    true, true, false,
+                    null, null, null, "已默认支持", null,
+                    null).row);
+
+                root.addView(SettingsWidgets.switchRow(act, pad,
+                    "首页返回刷新确认", "在首页按返回弹「刷新 / 取消」，再次返回退出淘宝闪购",
+                    true, PrefsStore.getBool(app, State.KEY_HOME_BACK_DIALOG, true), true,
+                    null, null, null, null, null,
+                    v -> PrefsStore.putBool(app, State.KEY_HOME_BACK_DIALOG, v)).row);
+
+                boolean fbOnEle = PrefsStore.getBool(app, State.KEY_FLOATING_BAR_ENABLED, false);
+                String fbDescEle = Build.VERSION.SDK_INT >= 33
+                    ? "液态玻璃悬浮底栏、实时预览、红点与标签隐藏"
+                    : "半透明悬浮底栏、红点与标签隐藏（Android 13+ 支持折射）";
+                root.addView(SettingsWidgets.switchRow(act, pad,
+                    "底栏定制与液态玻璃", fbDescEle,
+                    true, fbOnEle, true,
                     UiStyle.ActionIcon.SETTINGS, () -> showBottomBarDialog(act, app),
                     null, null, null,
                     v -> PrefsStore.putBool(app, State.KEY_FLOATING_BAR_ENABLED, v)).row);

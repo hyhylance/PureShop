@@ -64,6 +64,13 @@ public final class State {
     public static final String KEY_HIDE_PDD_MINE_BANNER = "pdd_hide_mine_banner";
     public static final String KEY_HIDE_PDD_CHAT_RECOMMEND = "pdd_hide_chat_recommend";
 
+    // Meituan-specific switches
+    public static final String KEY_HIDE_MT_CART_RECOMMEND = "mt_hide_cart_recommend";
+    public static final String KEY_HIDE_MT_MINE_RECOMMEND = "mt_hide_mine_recommend";
+
+    // Taobao Flash (me.ele)-specific switches
+    public static final String KEY_HIDE_ELE_MINE_RECOMMEND = "ele_hide_mine_recommend";
+
     // UI & debug switches
     public static final String KEY_FLOAT_ENABLED = "float_enabled";
     public static final String KEY_FLOAT_GLASS = "float_glass";
