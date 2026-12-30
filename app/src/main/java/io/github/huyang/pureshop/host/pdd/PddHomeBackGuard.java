@@ -53,13 +53,7 @@ public final class PddHomeBackGuard {
                 Object frag = chain.getThisObject();
                 Activity act = State.currentActivity.get();
                 if (act != null && CLS_MAIN.equals(act.getClass().getName())
-                    && PrefsStore.getBool(State.appContext, State.KEY_HOME_BACK_DIALOG, true)) {
-                    HookState.hit(F_BACK);
-                    if (HomeBackDialogHelper.isShowing()) {
-                        HomeBackDialogHelper.dismissAndExit(act, "拼多多");
-                    } else {
-                        HomeBackDialogHelper.show(act, "拼多多", () -> refreshPddHome(act, frag));
-                    }
+                    && handleBack(act, frag, "HomeFragment#onBackPressed")) {
                     return true;
                 }
                 return chain.proceed();
@@ -130,7 +124,17 @@ public final class PddHomeBackGuard {
             Object curFrag = knownHomeFrag != null ? knownHomeFrag : ReflectUtil.callNoArg(act, "currentFragment");
             String fragName = curFrag == null ? "null" : curFrag.getClass().getName();
             if (!CLS_HOME.equals(fragName)) {
-                State.log("PDD back (" + source + ") curFrag=" + fragName);
+                return false;
+            }
+            if (!HomeBackDialogHelper.isFragmentAtRoot(act, curFrag,
+                "SupportRequestManagerFragment", "ReportFragment", "Glide")) {
+                State.log("PDD back (" + source + ") pass-through (not at home root)");
+                return false;
+            }
+            // If PDD Home's inner ViewPager is on a non-0 sub-tab (e.g. 政府补贴/百亿补贴),
+            // let PDD switch back to tab 0 (推荐) before showing the exit/refresh dialog.
+            if (isOnNonRootViewPagerTab(curFrag)) {
+                State.log("PDD back (" + source + ") pass-through (inner tab != 0)");
                 return false;
             }
             HookState.hit(F_BACK);
@@ -144,6 +148,31 @@ public final class PddHomeBackGuard {
             State.log("PDD back err (" + source + "): " + t.getMessage());
             return false;
         }
+    }
+
+    private static boolean isOnNonRootViewPagerTab(Object homeFrag) {
+        try {
+            Object gv = ReflectUtil.callNoArg(homeFrag, "getView");
+            if (!(gv instanceof View)) return false;
+            return findNonZeroViewPager((View) gv);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean findNonZeroViewPager(View v) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return false;
+        if (v.getClass().getSimpleName().contains("CustomViewPager")) {
+            Object item = ReflectUtil.callNoArg(v, "getCurrentItem");
+            if (item instanceof Integer && ((Integer) item) != 0) return true;
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (findNonZeroViewPager(vg.getChildAt(i))) return true;
+            }
+        }
+        return false;
     }
 
     private static void refreshPddHome(Activity act, Object homeFrag) {

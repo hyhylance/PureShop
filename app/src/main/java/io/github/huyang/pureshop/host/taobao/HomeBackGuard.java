@@ -144,6 +144,9 @@ public final class HomeBackGuard {
                 if (!(actObj instanceof Activity)) return chain.proceed();
                 Activity act = (Activity) actObj;
                 if (act.isFinishing()) return chain.proceed();
+                if (!DIALOG_SHOWING.get() && !io.github.huyang.pureshop.ui.HomeBackDialogHelper.isBackStackEmpty(act)) {
+                    return chain.proceed();
+                }
 
                 // Second Back press while dialog is already open -> exit immediately
                 if (DIALOG_SHOWING.get()) {

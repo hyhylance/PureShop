@@ -42,7 +42,9 @@ public final class JdHomeBackGuard {
                             && thiz instanceof Activity) {
                             Activity act = (Activity) thiz;
                             Object curFrag = ReflectUtil.callNoArg(act, "getCurrentFragment");
-                            if (curFrag != null && CLS_HOME.equals(curFrag.getClass().getName())) {
+                            if (curFrag != null && CLS_HOME.equals(curFrag.getClass().getName())
+                                && HomeBackDialogHelper.isFragmentAtRoot(act, curFrag,
+                                    "JDNavigationFragment", "SplashFragment", "SupportRequestManagerFragment", "ReportFragment")) {
                                 HookState.hit(F_BACK);
                                 if (HomeBackDialogHelper.isShowing()) {
                                     HomeBackDialogHelper.dismissAndExit(act, "京东");

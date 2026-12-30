@@ -169,6 +169,81 @@ public final class HomeBackDialogHelper {
         }
     }
 
+    /**
+     * Returns true ONLY when the host Activity is truly at the root of its Home fragment:
+     * - Activity is alive and has window focus (no popup/dialog on top)
+     * - SupportFragmentManager back stack is empty (no NewSearchFragment / overlay fragment pushed)
+     * - homeFrag is added, visible, resumed, and NOT hidden
+     * - homeFrag's childFragmentManager back stack is empty
+     * - No other visible, resumed non-utility fragment is stacked on top of homeFrag
+     */
+    public static boolean isFragmentAtRoot(Activity act, Object homeFrag, String... allowedSimpleNames) {
+        if (act == null || act.isFinishing() || !act.hasWindowFocus() || homeFrag == null) {
+            return false;
+        }
+        try {
+            if (Boolean.TRUE.equals(ReflectUtil.callNoArg(homeFrag, "isHidden"))) return false;
+            if (Boolean.FALSE.equals(ReflectUtil.callNoArg(homeFrag, "isVisible"))) return false;
+            if (Boolean.FALSE.equals(ReflectUtil.callNoArg(homeFrag, "isResumed"))) return false;
+        } catch (Throwable ignored) {}
+
+        // If user is typing in a search box / EditText, let Back close input/search first
+        View focused = act.getCurrentFocus();
+        if (focused instanceof android.widget.EditText) return false;
+
+        try {
+            Object sfm = ReflectUtil.callNoArg(act, "getSupportFragmentManager");
+            if (sfm != null) {
+                Object bs = ReflectUtil.callNoArg(sfm, "getBackStackEntryCount");
+                if (bs instanceof Integer && ((Integer) bs) > 0) return false;
+                Object fragsObj = ReflectUtil.callNoArg(sfm, "getFragments");
+                if (fragsObj instanceof List) {
+                    List<?> frags = (List<?>) fragsObj;
+                    for (Object f : frags) {
+                        if (f == null || f == homeFrag) continue;
+                        if (Boolean.TRUE.equals(ReflectUtil.callNoArg(f, "isHidden"))) continue;
+                        if (Boolean.FALSE.equals(ReflectUtil.callNoArg(f, "isVisible"))) continue;
+                        if (Boolean.FALSE.equals(ReflectUtil.callNoArg(f, "isResumed"))) continue;
+                        String sn = f.getClass().getSimpleName();
+                        boolean allowed = false;
+                        if (allowedSimpleNames != null) {
+                            for (String a : allowedSimpleNames) {
+                                if (sn.contains(a)) { allowed = true; break; }
+                            }
+                        }
+                        if (!allowed) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        try {
+            Object cfm = ReflectUtil.callNoArg(homeFrag, "getChildFragmentManager");
+            if (cfm != null) {
+                Object bs = ReflectUtil.callNoArg(cfm, "getBackStackEntryCount");
+                if (bs instanceof Integer && ((Integer) bs) > 0) return false;
+            }
+        } catch (Throwable ignored) {}
+
+        return true;
+    }
+
+    public static boolean isBackStackEmpty(Activity act) {
+        if (act == null || act.isFinishing() || !act.hasWindowFocus()) return false;
+        View focused = act.getCurrentFocus();
+        if (focused instanceof android.widget.EditText) return false;
+        try {
+            Object sfm = ReflectUtil.callNoArg(act, "getSupportFragmentManager");
+            if (sfm != null) {
+                Object bs = ReflectUtil.callNoArg(sfm, "getBackStackEntryCount");
+                if (bs instanceof Integer && ((Integer) bs) > 0) return false;
+            }
+        } catch (Throwable ignored) {}
+        return true;
+    }
+
     public static void disposeForReload() {
         MAIN.removeCallbacksAndMessages(null);
         AlertDialog d = dialogRef.get();
