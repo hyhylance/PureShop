@@ -82,3 +82,7 @@ adb shell su -c cat /data/data/<PKG>/files/pureshop/last_cmd_result.json
 - [TaobaoCoinAssistant](https://github.com/Doplars/TaobaoCoinAssistant) — 早期调研淘宝页面结构参考
 - [uxian](https://github.com/TanCan1998/uxian) — 早期调研 LSPosed 模块工程结构参考
 - [piggyhand-fish](https://github.com/Lotuszn/piggyhand-fish) — 早期调研 LSPosed 模块 Hook 实践参考
+
+## 开源协议
+
+本项目基于 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 协议开源。
