@@ -150,7 +150,11 @@ public final class PddTabBarCleaner {
             });
         } else {
             if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
-                tabView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                android.graphics.drawable.Drawable bg = tabView.getBackground();
+                if (!(bg instanceof android.graphics.drawable.ColorDrawable)
+                    || ((android.graphics.drawable.ColorDrawable) bg).getColor() != android.graphics.Color.TRANSPARENT) {
+                    tabView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                }
             }
             FloatingBarController.notifySelection(tabView);
         }

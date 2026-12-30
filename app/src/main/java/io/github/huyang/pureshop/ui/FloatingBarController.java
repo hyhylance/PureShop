@@ -87,6 +87,31 @@ public final class FloatingBarController {
         if (s != null) s.detach();
     }
 
+    /** Removes any orphaned GlassBackdropView/FloatingTabGesture left by a prior hot-reload ClassLoader. */
+    private static void removeStaleOverlays(ViewGroup parent) {
+        if (parent == null) return;
+        for (int i = parent.getChildCount() - 1; i >= 0; i--) {
+            View ch = parent.getChildAt(i);
+            if (ch == null) continue;
+            Object tag = ch.getTag();
+            String cn = ch.getClass().getName();
+            if (TAG_GLASS.equals(tag) || TAG_GESTURE.equals(tag)
+                || cn.endsWith(".GlassBackdropView") || cn.endsWith(".FloatingTabGesture")) {
+                parent.removeViewAt(i);
+            }
+        }
+    }
+
+    private static void ensureTransparentBg(View v) {
+        if (v == null) return;
+        android.graphics.drawable.Drawable bg = v.getBackground();
+        if (bg instanceof android.graphics.drawable.ColorDrawable
+            && ((android.graphics.drawable.ColorDrawable) bg).getColor() == Color.TRANSPARENT) {
+            return;
+        }
+        v.setBackgroundColor(Color.TRANSPARENT);
+    }
+
     /** Returns true if candidate == target OR candidate is an ancestor containing target. */
     private static boolean containsView(View candidate, View target) {
         if (candidate == null || target == null) return false;
@@ -251,6 +276,7 @@ public final class FloatingBarController {
             disableClips(origParent, hostBar, tabRow);
             if (tabRow.getParent() instanceof ViewGroup) disableClips((ViewGroup) tabRow.getParent());
 
+            removeStaleOverlays(hostBar);
             glassParent = hostBar;
             glass = new GlassBackdropView(ctx, tabRow);
             glass.setTag(TAG_GLASS);
@@ -279,7 +305,7 @@ public final class FloatingBarController {
                 }
             }
             hideByNameContains(hostBar, "AiTabSelectShadow", View.INVISIBLE);
-            hostBar.setBackgroundColor(Color.TRANSPARENT);
+            ensureTransparentBg(hostBar);
 
             // Strictly pick a non-ancestor sibling so RenderNode NEVER forms a cycle!
             View safeSource = sourceOverride != null && !containsView(sourceOverride, hostBar)
@@ -290,6 +316,7 @@ public final class FloatingBarController {
             disableClips(origParent, hostBar, tabRow);
             if (tabRow.getParent() instanceof ViewGroup) disableClips((ViewGroup) tabRow.getParent());
 
+            removeStaleOverlays(hostBar);
             glassParent = hostBar;
             glass = new GlassBackdropView(ctx, tabRow);
             glass.setTag(TAG_GLASS);
@@ -341,9 +368,10 @@ public final class FloatingBarController {
 
             // Clear white fills on PddTabView and every TabRelativeLayout child & clickable inner layer
             clearPddTabBackgrounds(hostBar);
-            hostBar.setWillNotDraw(true);
+            if (!hostBar.willNotDraw()) hostBar.setWillNotDraw(true);
             disableClips(origParent, hostBar, tabRow);
 
+            removeStaleOverlays(origParent);
             int barIdx = origParent.indexOfChild(hostBar);
             glassParent = origParent;
             glass = new GlassBackdropView(ctx, tabRow);
@@ -369,17 +397,17 @@ public final class FloatingBarController {
         }
 
         private void clearPddTabBackgrounds(ViewGroup tv) {
-            tv.setBackgroundColor(Color.TRANSPARENT);
+            ensureTransparentBg(tv);
             for (int i = 0; i < tv.getChildCount(); i++) {
                 View ch = tv.getChildAt(i);
                 if (ch == null) continue;
-                ch.setBackgroundColor(Color.TRANSPARENT);
+                ensureTransparentBg(ch);
                 if (ch instanceof ViewGroup) {
                     ViewGroup cvg = (ViewGroup) ch;
                     for (int j = 0; j < cvg.getChildCount(); j++) {
                         View inner = cvg.getChildAt(j);
                         if (inner != null && inner.getClass() == View.class) {
-                            inner.setBackgroundColor(Color.TRANSPARENT);
+                            ensureTransparentBg(inner);
                         }
                     }
                 }
@@ -456,27 +484,36 @@ public final class FloatingBarController {
             int halo = glass.getHalo();
             if (glass.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
                 RelativeLayout.LayoutParams glp = (RelativeLayout.LayoutParams) glass.getLayoutParams();
-                glp.width = w + halo * 2;
-                glp.height = h + halo * 2;
-                glp.bottomMargin = g - halo;
-                glp.leftMargin = 0;
-                glp.rightMargin = 0;
-                glp.topMargin = 0;
-                glp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-                glp.addRule(RelativeLayout.CENTER_HORIZONTAL);
-                glass.setLayoutParams(glp);
+                int tw = w + halo * 2;
+                int th = h + halo * 2;
+                int tbm = g - halo;
+                if (glp.width != tw || glp.height != th || glp.bottomMargin != tbm
+                    || glp.leftMargin != 0 || glp.rightMargin != 0 || glp.topMargin != 0) {
+                    glp.width = tw;
+                    glp.height = th;
+                    glp.bottomMargin = tbm;
+                    glp.leftMargin = 0;
+                    glp.rightMargin = 0;
+                    glp.topMargin = 0;
+                    glp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+                    glp.addRule(RelativeLayout.CENTER_HORIZONTAL);
+                    glass.setLayoutParams(glp);
+                }
             }
             if (gesture.getLayoutParams() instanceof RelativeLayout.LayoutParams) {
                 RelativeLayout.LayoutParams tlp = (RelativeLayout.LayoutParams) gesture.getLayoutParams();
-                tlp.width = w;
-                tlp.height = h;
-                tlp.bottomMargin = g;
-                tlp.leftMargin = 0;
-                tlp.rightMargin = 0;
-                tlp.topMargin = 0;
-                tlp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-                tlp.addRule(RelativeLayout.CENTER_HORIZONTAL);
-                gesture.setLayoutParams(tlp);
+                if (tlp.width != w || tlp.height != h || tlp.bottomMargin != g
+                    || tlp.leftMargin != 0 || tlp.rightMargin != 0 || tlp.topMargin != 0) {
+                    tlp.width = w;
+                    tlp.height = h;
+                    tlp.bottomMargin = g;
+                    tlp.leftMargin = 0;
+                    tlp.rightMargin = 0;
+                    tlp.topMargin = 0;
+                    tlp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+                    tlp.addRule(RelativeLayout.CENTER_HORIZONTAL);
+                    gesture.setLayoutParams(tlp);
+                }
             }
         }
 

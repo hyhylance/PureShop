@@ -49,6 +49,45 @@ public final class JdTabBarCleaner {
         hookNavGroup(module, cl);
         hookNavButton(module, cl);
         hookRedPoint(module, cl);
+        hookAiJoyContent(module, cl);
+    }
+
+    /** Block JD's AIJoyContent from frame 0 so the blank AI circle never flashes on cold start. */
+    private static void hookAiJoyContent(XposedModule module, ClassLoader cl) {
+        try {
+            Class<?> aj = cl.loadClass("com.jingdong.app.mall.navigationbar.refactor.view.aijoy.AIJoyContent");
+            for (Method m : aj.getDeclaredMethods()) {
+                String n = m.getName();
+                if ((n.equals("b") || n.equals("c") || n.equals("h") || n.equals("i") || n.equals("onViewAdded"))
+                    && m.getReturnType() == void.class) {
+                    HookKit.installMethod(module, F_TAB, "底栏净化", "AIJoyContent#" + n, m, chain -> {
+                        if (PrefsStore.getBool(State.appContext, State.KEY_HIDE_JD_AI_FAB, false)) {
+                            Object thiz = chain.getThisObject();
+                            if (thiz instanceof View) {
+                                View v = (View) thiz;
+                                v.setVisibility(View.GONE);
+                                v.setAlpha(0f);
+                                ViewGroup.LayoutParams lp = v.getLayoutParams();
+                                if (lp != null && (lp.width != 0 || lp.height != 0)) {
+                                    lp.width = 0;
+                                    lp.height = 0;
+                                    v.setLayoutParams(lp);
+                                }
+                            }
+                            if (n.equals("onViewAdded")) {
+                                Object child = chain.getArg(0);
+                                if (child instanceof View) {
+                                    ((View) child).setVisibility(View.GONE);
+                                    ((View) child).setAlpha(0f);
+                                }
+                            }
+                            return null;
+                        }
+                        return chain.proceed();
+                    });
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void hookNavGroup(XposedModule module, ClassLoader cl) {
