@@ -26,6 +26,5 @@ public final class EleHost {
         ElePurifier.install(module, cl);
         EleMineCleaner.install(module, cl);
         EleTabBarCleaner.install(module, cl);
-        EleHomeBackGuard.install(module, cl);
     }
 }

@@ -19,7 +19,7 @@ SCOPES = [
 ]
 LABEL = "PureShop"
 DESC = "多购物平台净化与液态玻璃增强模块，支持淘宝 / 京东 / 拼多多 / 美团 / 淘宝闪购 (libxposed API 102，支持热重载)"
-VERSION_NAME = "1.3.1"
+VERSION_NAME = "1.3.2"
 VERSION_CODE = int(time.strftime("%m%d%H%M"))
 BUILD_STAMP = time.strftime("%m%d-%H%M%S")
 

@@ -2,6 +2,7 @@ package io.github.huyang.pureshop.host.ele;
 
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.github.huyang.pureshop.core.HookKit;
 import io.github.huyang.pureshop.core.HookState;
@@ -71,7 +72,15 @@ public final class EleTabBarCleaner {
         View rowV = rowId != 0 ? homeTab.findViewById(rowId) : null;
         if (rowV instanceof ViewGroup) {
             ViewGroup row = (ViewGroup) rowV;
-            for (int i = 0; i < row.getChildCount(); i++) {
+            int colCount = row.getChildCount();
+            List<ViewGroup> layers = new ArrayList<>();
+            for (int c = 0; c < homeTab.getChildCount(); c++) {
+                View layer = homeTab.getChildAt(c);
+                if (layer instanceof LinearLayout && ((LinearLayout) layer).getChildCount() == colCount) {
+                    layers.add((ViewGroup) layer);
+                }
+            }
+            for (int i = 0; i < colCount; i++) {
                 View ch = row.getChildAt(i);
                 if (ch == null) continue;
                 CharSequence cd = ch.getContentDescription();
@@ -80,10 +89,22 @@ public final class EleTabBarCleaner {
                     if (!title.isEmpty()) {
                         synchronized (DISCOVERED) { DISCOVERED.add(title); }
                         boolean hide = !isProtected(title) && isHidden(title);
-                        int target = hide ? View.GONE : View.VISIBLE;
-                        if (ch.getVisibility() != target) {
-                            ch.setVisibility(target);
-                            HookState.hit(F_TAB);
+                        for (ViewGroup layer : layers) {
+                            View col = layer.getChildAt(i);
+                            if (col == null) continue;
+                            if (hide) {
+                                if (col.getVisibility() != View.GONE) {
+                                    col.setVisibility(View.GONE);
+                                    HookState.hit(F_TAB);
+                                }
+                            } else if (col.getVisibility() == View.GONE) {
+                                String rn = resName(col);
+                                if (rn.contains("spacer")) {
+                                    col.setVisibility(View.INVISIBLE);
+                                } else if (!rn.contains("substitute")) {
+                                    col.setVisibility(View.VISIBLE);
+                                }
+                            }
                         }
                     }
                 }
@@ -93,6 +114,16 @@ public final class EleTabBarCleaner {
         }
         if (PrefsStore.getBool(State.appContext, State.KEY_HIDE_TAB_BADGE, false)) {
             hideByIdSubstr(homeTab, "red_layout");
+        }
+    }
+
+    private static String resName(View v) {
+        if (v == null || v.getId() == View.NO_ID) return "";
+        try {
+            String nm = v.getResources().getResourceEntryName(v.getId());
+            return nm == null ? "" : nm;
+        } catch (Throwable ignored) {
+            return "";
         }
     }
 

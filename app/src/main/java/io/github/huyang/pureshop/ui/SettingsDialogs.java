@@ -310,16 +310,10 @@ public final class SettingsDialogs {
                     v -> PrefsStore.putBool(app, State.KEY_HIDE_ELE_MINE_RECOMMEND, v)).row);
 
                 root.addView(SettingsWidgets.switchRow(act, pad,
-                    "首页返回不刷新", "已默认支持（淘宝闪购原生返回首页不会自动刷新）",
+                    "首页返回刷新确认", "已默认支持（淘宝闪购原生返回首页不会自动刷新）",
                     true, true, false,
                     null, null, null, "已默认支持", null,
                     null).row);
-
-                root.addView(SettingsWidgets.switchRow(act, pad,
-                    "首页返回刷新确认", "在首页按返回弹「刷新 / 取消」，再次返回退出淘宝闪购",
-                    true, PrefsStore.getBool(app, State.KEY_HOME_BACK_DIALOG, true), true,
-                    null, null, null, null, null,
-                    v -> PrefsStore.putBool(app, State.KEY_HOME_BACK_DIALOG, v)).row);
 
                 boolean fbOnEle = PrefsStore.getBool(app, State.KEY_FLOATING_BAR_ENABLED, false);
                 String fbDescEle = Build.VERSION.SDK_INT >= 33
