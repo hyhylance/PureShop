@@ -47,10 +47,50 @@ public final class JdTabBarCleaner {
 
     public static void install(XposedModule module, ClassLoader cl) {
         hookNavFragment(module, cl);
+        hookNavBox(module, cl);
         hookNavGroup(module, cl);
         hookNavButton(module, cl);
         hookRedPoint(module, cl);
         hookAiJoyContent(module, cl);
+    }
+
+    /** Size NavBoxContainer before its first draw pass (no global RelativeLayout/View hook overhead). */
+    private static void hookNavBox(XposedModule module, ClassLoader cl) {
+        try {
+            Class<?> box = cl.loadClass(CLS_NAV_BOX);
+            for (Method m : box.getDeclaredMethods()) {
+                if (m.getName().equals("a") && m.getParameterCount() == 1 && m.getParameterTypes()[0] == boolean.class) {
+                    HookKit.installMethod(module, F_TAB, "底栏净化", "NavBoxContainer#a", m, chain -> {
+                        Object res = chain.proceed();
+                        Object thiz = chain.getThisObject();
+                        if (thiz instanceof ViewGroup) {
+                            FloatingBarController.preSizeJdBar((ViewGroup) thiz);
+                        }
+                        return res;
+                    });
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Class<?> nf = cl.loadClass(CLS_NAV_FRAG);
+            for (Method m : nf.getDeclaredMethods()) {
+                String n = m.getName();
+                if ((n.equals("onViewCreated") || n.equals("onCreateView")) && m.getParameterCount() >= 2) {
+                    HookKit.installMethod(module, F_TAB, "底栏净化", "JDNavigationFragment#" + n, m, chain -> {
+                        Object res = chain.proceed();
+                        View v = res instanceof View ? (View) res : getFragmentView(chain.getThisObject());
+                        if (v != null) {
+                            View box = findByClass(v, CLS_NAV_BOX);
+                            if (box instanceof ViewGroup) {
+                                FloatingBarController.preSizeJdBar((ViewGroup) box);
+                                applyOnRoot(v);
+                            }
+                        }
+                        return res;
+                    });
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     /** Block JD's AIJoyContent from frame 0 so the blank AI circle never flashes on cold start. */
@@ -166,7 +206,11 @@ public final class JdTabBarCleaner {
                 sh.setVisibility(View.INVISIBLE);
                 sh.setAlpha(0f);
             }
-            if (CLS_NAV_BOX.equals(vg.getClass().getName())) break;
+            if (CLS_NAV_BOX.equals(vg.getClass().getName())) {
+                FloatingBarController.preSizeJdBar(vg);
+                FloatingBarController.attachOrUpdate(FloatingBarController.Mode.JD, vg, navGroup, null);
+                break;
+            }
             p = vg.getParent();
         }
     }
@@ -349,10 +393,9 @@ public final class JdTabBarCleaner {
             View navGroup = findByClass(navBox, CLS_NAV_GROUP);
             if (navGroup instanceof ViewGroup) {
                 ViewGroup ng = (ViewGroup) navGroup;
-                navBox.post(() -> {
-                    FloatingBarController.attachOrUpdate(FloatingBarController.Mode.JD, navBox, ng, null);
-                    FloatingBarController.notifySelection(navBox);
-                });
+                FloatingBarController.preSizeJdBar(navBox);
+                FloatingBarController.attachOrUpdate(FloatingBarController.Mode.JD, navBox, ng, null);
+                FloatingBarController.notifySelection(navBox);
             }
         }
         if (CLS_NAV_GROUP.equals(cls) && !OBSERVED.containsKey(node)) {
@@ -424,6 +467,7 @@ public final class JdTabBarCleaner {
             final ViewGroup fb = navBox;
             final ViewGroup fg = navGroup;
             if (FloatingBarController.needsAttach(fb)) {
+                FloatingBarController.preSizeJdBar(fb);
                 fb.post(() -> {
                     FloatingBarController.attachOrUpdate(FloatingBarController.Mode.JD, fb, fg, null);
                     FloatingBarController.notifySelection(fb);

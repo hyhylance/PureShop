@@ -88,6 +88,54 @@ public final class FloatingBarController {
         if (s != null) s.detach();
     }
 
+    /**
+     * Synchronously applies final floating capsule geometry and hides JD native bar chrome
+     * before frame 0 renders, preventing the visible big-to-small jump on cold start.
+     */
+    public static void preSizeJdBar(ViewGroup navBox) {
+        if (navBox == null) return;
+        Context app = State.appContext != null ? State.appContext : navBox.getContext();
+        if (!PrefsStore.getBool(app, State.KEY_FLOATING_BAR_ENABLED, false)) return;
+        FloatingBarStyle st = FloatingBarStyle.read(app);
+        float density = navBox.getResources().getDisplayMetrics().density;
+        ViewParent parent = navBox.getParent();
+        int parentW = (parent instanceof View && ((View) parent).getWidth() > 0)
+            ? ((View) parent).getWidth()
+            : navBox.getResources().getDisplayMetrics().widthPixels;
+        int w = Math.max(1, parentW * st.widthPct / 100);
+        int h = Math.round(st.heightDp * density);
+        int g = Math.round(st.gapDp * density);
+        ViewGroup.LayoutParams rawLp = navBox.getLayoutParams();
+        if (rawLp instanceof RelativeLayout.LayoutParams) {
+            RelativeLayout.LayoutParams lp = (RelativeLayout.LayoutParams) rawLp;
+            boolean changed = lp.width != w || lp.height != h || lp.bottomMargin != g
+                || lp.leftMargin != 0 || lp.rightMargin != 0;
+            if (changed) {
+                lp.width = w;
+                lp.height = h;
+                lp.bottomMargin = g;
+                lp.leftMargin = 0;
+                lp.rightMargin = 0;
+                lp.removeRule(RelativeLayout.ALIGN_PARENT_LEFT);
+                lp.removeRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+                lp.removeRule(RelativeLayout.ALIGN_PARENT_START);
+                lp.removeRule(RelativeLayout.ALIGN_PARENT_END);
+                lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+                lp.addRule(RelativeLayout.CENTER_HORIZONTAL);
+            }
+        }
+        ensureTransparentBg(navBox);
+        for (int i = 0; i < navBox.getChildCount(); i++) {
+            View ch = navBox.getChildAt(i);
+            if (ch == null) continue;
+            String cn = ch.getClass().getName();
+            if (cn.contains("NavBgBlur") || cn.endsWith("NavBoxContainer$a") || cn.contains("AiTabSelectShadow")) {
+                ch.setVisibility(View.INVISIBLE);
+                ch.setAlpha(0f);
+            }
+        }
+    }
+
     /** Removes any orphaned GlassBackdropView/FloatingTabGesture left by a prior hot-reload ClassLoader. */
     private static void removeStaleOverlays(ViewGroup parent) {
         if (parent == null) return;
@@ -422,7 +470,10 @@ public final class FloatingBarController {
             FloatingBarStyle st = FloatingBarStyle.read(app);
             if (gesture != null) gesture.setHapticsEnabled(st.haptics);
 
-            int w = Math.max(1, origParent.getWidth() * st.widthPct / 100);
+            int parentW = origParent.getWidth() > 0
+                ? origParent.getWidth()
+                : ctx.getResources().getDisplayMetrics().widthPixels;
+            int w = Math.max(1, parentW * st.widthPct / 100);
             int h = Math.round(st.heightDp * density);
             int g = Math.round(st.gapDp * density);
 
@@ -439,12 +490,17 @@ public final class FloatingBarController {
                 }
             } else if (rawLp instanceof RelativeLayout.LayoutParams) {
                 RelativeLayout.LayoutParams lp = (RelativeLayout.LayoutParams) rawLp;
-                if (lp.width != w || lp.height != h || lp.bottomMargin != g) {
+                if (lp.width != w || lp.height != h || lp.bottomMargin != g
+                    || lp.leftMargin != 0 || lp.rightMargin != 0) {
                     lp.width = w;
                     lp.height = h;
                     lp.bottomMargin = g;
                     lp.leftMargin = 0;
                     lp.rightMargin = 0;
+                    lp.removeRule(RelativeLayout.ALIGN_PARENT_LEFT);
+                    lp.removeRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+                    lp.removeRule(RelativeLayout.ALIGN_PARENT_START);
+                    lp.removeRule(RelativeLayout.ALIGN_PARENT_END);
                     lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
                     lp.addRule(RelativeLayout.CENTER_HORIZONTAL);
                     hostBar.setLayoutParams(lp);
