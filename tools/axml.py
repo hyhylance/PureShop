@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal Android binary XML (AXML) generator for TaoCoinX AndroidManifest.xml."""
+"""Minimal Android binary XML (AXML) generator for PureShop AndroidManifest.xml."""
 import struct
 
 RES_XML_TYPE = 0x0003
@@ -113,7 +113,9 @@ class AxmlBuilder:
         ns_end = chunk(RES_XML_END_NAMESPACE_TYPE, 16, u32(0xFFFFFFFF) * 2 + u32(pre) + u32(uri))
         return chunk(RES_XML_TYPE, 8, string_pool(self.pool.items) + rm + ns_start + self.out + ns_end)
 
-def build_manifest(package, version_code, version_name, label, description, scope_pkg):
+def build_manifest(package, version_code, version_name, label, description, scope_pkgs):
+    if isinstance(scope_pkgs, str):
+        scope_pkgs = [scope_pkgs]
     b = AxmlBuilder()
     b.open("manifest", [
         (0xFFFFFFFF, b.pool.get("package"), b.pool.get(package), TYPE_STRING, b.pool.get(package)),
@@ -125,7 +127,8 @@ def build_manifest(package, version_code, version_name, label, description, scop
         b.attr("targetSdkVersion", 34, False),
     ])
     b.open("queries")
-    b.simple("package", [b.attr("name", scope_pkg)])
+    for sp in scope_pkgs:
+        b.simple("package", [b.attr("name", sp)])
     b.close()
     b.open("application", [
         b.attr("label", label),
