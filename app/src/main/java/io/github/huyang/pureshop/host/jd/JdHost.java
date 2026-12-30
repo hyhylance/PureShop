@@ -28,5 +28,6 @@ public final class JdHost {
         JdMineCleaner.install(module, cl);
         JdMessageCleaner.install(module, cl);
         JdHomeBackGuard.install(module, cl);
+        JdCartRefreshGuard.install(module, cl);
     }
 }

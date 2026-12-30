@@ -214,6 +214,12 @@ public final class SettingsDialogs {
                     null, null, null, null, null,
                     v -> PrefsStore.putBool(app, State.KEY_HOME_BACK_DIALOG, v)).row);
 
+                root.addView(SettingsWidgets.switchRow(act, pad,
+                    "取消进购物车自动刷新", "屏蔽切回购物车时的自动刷新广播，保留手动下拉刷新",
+                    true, PrefsStore.getBool(app, State.KEY_JD_DISABLE_CART_AUTO_REFRESH, false), true,
+                    null, null, null, null, null,
+                    v -> PrefsStore.putBool(app, State.KEY_JD_DISABLE_CART_AUTO_REFRESH, v)).row);
+
                 boolean fbOnJd = PrefsStore.getBool(app, State.KEY_FLOATING_BAR_ENABLED, false);
                 String fbDescJd = Build.VERSION.SDK_INT >= 33
                     ? "液态玻璃悬浮底栏、实时预览、红点与标签隐藏"

@@ -8,6 +8,7 @@ import android.widget.TextView;
 import io.github.huyang.pureshop.core.HookKit;
 import io.github.huyang.pureshop.core.HookState;
 import io.github.huyang.pureshop.core.PrefsStore;
+import io.github.huyang.pureshop.core.ReflectUtil;
 import io.github.huyang.pureshop.core.State;
 import io.github.huyang.pureshop.ui.FloatingBarController;
 import io.github.libxposed.api.XposedModule;
@@ -214,6 +215,7 @@ public final class JdTabBarCleaner {
                     View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
                 btn.layout(curLeft, top, curLeft + targetW, bottom);
             }
+            syncRadioWidth(btn, targetW);
             curLeft += targetW;
         }
         // Keep floating glass droplet aligned with newly centered selected tab
@@ -227,6 +229,46 @@ public final class JdTabBarCleaner {
             }
             p = vg.getParent();
         }
+    }
+
+    /**
+     * JD's NavigationIconView and RedPointView cache their original 5-tab radioWidth (~223px)
+     * inside RadioStateDrawable.customWidth. After hiding a tab and widening visible buttons
+     * (e.g. to ~278px), update radioWidth so icons & badges stay dead-center above TextView.
+     */
+    private static void syncRadioWidth(View node, int width) {
+        if (node == null || width <= 0) return;
+        String cn = node.getClass().getName();
+        if (cn.equals("com.jingdong.app.mall.navigationbar.refactor.view.AiNavigationIconView")
+            || cn.equals(CLS_RED_POINT)) {
+            try {
+                Method m = findMethodHierarchy(node.getClass(), "setRadioWidth", int.class);
+                if (m != null) {
+                    m.setAccessible(true);
+                    m.invoke(node, width);
+                    node.invalidate();
+                }
+            } catch (Throwable ignored) {}
+            return;
+        }
+        if (node instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) node;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                syncRadioWidth(vg.getChildAt(i), width);
+            }
+        }
+    }
+
+    private static Method findMethodHierarchy(Class<?> cls, String name, Class<?>... params) {
+        Class<?> c = cls;
+        while (c != null && c != Object.class) {
+            try {
+                return c.getDeclaredMethod(name, params);
+            } catch (NoSuchMethodException e) {
+                c = c.getSuperclass();
+            }
+        }
+        return null;
     }
 
     private static void hookNavFragment(XposedModule module, ClassLoader cl) {

@@ -57,6 +57,7 @@ public final class State {
     public static final String KEY_HIDE_JD_MINE_REVIEW = "jd_hide_mine_review";
     public static final String KEY_HIDE_JD_MSG_PULLBOX = "jd_hide_msg_pullbox";
     public static final String KEY_HIDE_JD_AI_FAB = "jd_hide_jd_ai_fab";
+    public static final String KEY_JD_DISABLE_CART_AUTO_REFRESH = "jd_disable_cart_auto_refresh";
 
     // PDD-specific switches
     public static final String KEY_HIDE_PDD_MINE_RECOMMEND = "pdd_hide_mine_recommend";
