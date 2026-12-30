@@ -1,6 +1,5 @@
 package io.github.huyang.taocoinx;
 
-import android.app.Activity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -310,30 +309,10 @@ public final class TabBarCleaner {
         }
     }
 
-    private static final WeakHashMap<View, Boolean> LONG_PRESS_BOUND = new WeakHashMap<>();
-
     private static void enforceView(View v, Object tabModel, boolean logOnHide) {
         String title = resolveTitle(v, tabModel);
         if (title.isEmpty()) return;
         DISCOVERED.add(title);
-        // Bind long-press settings entry on "我的淘宝" tab (PureDuPan-style fallback entry)
-        if ("我的淘宝".equals(title) && LONG_PRESS_BOUND.put(v, Boolean.TRUE) == null) {
-            try {
-                v.setLongClickable(true);
-                v.setOnLongClickListener(view -> {
-                    Activity act = State.currentActivity.get();
-                    if (act == null && view.getContext() instanceof Activity) {
-                        act = (Activity) view.getContext();
-                    }
-                    if (act != null && !act.isFinishing()) {
-                        FloatingEntry.showPanel(act);
-                        return true;
-                    }
-                    return false;
-                });
-            } catch (Throwable ignored) {
-            }
-        }
         if (PROTECTED_TITLES.contains(title)) return;
 
         boolean hidden = isHidden(title);

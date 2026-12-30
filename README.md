@@ -21,7 +21,7 @@
 | UTDID 指纹上传拦截 | `TrackerBlocker` | `com.ta.audid.upload.UtdidUploadTask`（只断上传，不动读取） | 关 |
 | 商品详情原图提取 | `PhotoOriginExtractor` | 复用 `MtopFinishEvent` 只读旁路（零额外挂载点，支持查看与复制 CDN 原图链接） | 开 |
 | MTOP / WindVane 只读诊断 | `MtopSpyHook` | `Mtop` / `MtopBuilder` / `AbstractNetworkConverter` / `MtopFinishEvent` / `MtopWVPlugin`（响应上限 256 KB，敏感头脱敏） | 关 |
-| 应用内悬浮球面板 | `FloatingEntry` / `SettingsDialogs` | 参考 `PureDuPan` 的双层卡片设置界面（支持跟随系统/浅色/深色主题、弹窗毛玻璃背景模糊、父弹窗渐变遮罩、22dp 圆角卡片、连点版本号 5 次解锁只读抓包诊断；关闭悬浮球后仍可长按底栏「我的淘宝」打开） | 开 |
+| 应用内悬浮球面板 | `FloatingEntry` / `SettingsDialogs` | 参考 `PureDuPan` 的双层卡片设置界面（支持跟随系统/浅色/深色主题、弹窗毛玻璃背景模糊、父弹窗渐变遮罩、22dp 圆角卡片、连点版本号 5 次解锁只读抓包诊断；关闭悬浮球后仍可长按「我的淘宝」右上角「设置」打开） | 开 |
 | 悬浮液态玻璃底栏 | `FloatingBarController` / `GlassRenderer` / `FloatingBarPreview` | Android 13+ 基于 AGSL `RuntimeShader` + `RenderEffect` + `RenderNode` 实现模糊、SDF 折射、色散、定向高光、重力感应光照与弹簧拖拽切换（内置实时预览与「布局 / 玻璃 / 动效」调节面板，低版本自动降级为半透明磨砂） | 可选 |
 | 挂载点健康度监控 | `HookState` | 四级统计：`reg` / `entry` / `hit` / `total`（跨重启持久化 + `CRITICAL` / `SILENT` 标记） | 常驻 |
 

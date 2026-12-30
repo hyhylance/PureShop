@@ -12,7 +12,7 @@ PKG = "io.github.huyang.taocoinx"
 SCOPE = "com.taobao.taobao"
 LABEL = "TaoCoinX"
 DESC = "淘宝净化与增强模块 (libxposed API 102，支持热重载)"
-VERSION_NAME = "0.4.1"
+VERSION_NAME = "0.4.2"
 VERSION_CODE = int(time.strftime("%m%d%H%M"))
 BUILD_STAMP = time.strftime("%m%d-%H%M%S")
 

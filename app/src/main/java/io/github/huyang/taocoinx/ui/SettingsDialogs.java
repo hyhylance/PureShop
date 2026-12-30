@@ -209,7 +209,7 @@ public final class SettingsDialogs {
                 }).row);
 
             root.addView(SettingsWidgets.switchRow(act, pad,
-                "显示悬浮球入口", "关闭后仍可长按底栏「我的淘宝」打开设置",
+                "显示悬浮球入口", "关闭后仍可长按「我的淘宝」右上角「设置」打开",
                 true, PrefsStore.getBool(app, State.KEY_FLOAT_ENABLED, true), true,
                 null, null, null, null, null,
                 v -> {
