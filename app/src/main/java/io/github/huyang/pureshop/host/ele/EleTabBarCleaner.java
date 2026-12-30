@@ -45,7 +45,9 @@ public final class EleTabBarCleaner {
                         }
                         return chain.proceed();
                     });
-                } else if ((n.equals("updateTabView") || n.equals("setHomeTabSelected") || n.equals("reloadTabs"))
+                } else if ((n.equals("initViews") || n.equals("onAttachedToWindow")
+                    || n.equals("updateTabView") || n.equals("setHomeTabSelected")
+                    || n.equals("setSelectPage") || n.equals("reloadTabs"))
                     && m.getReturnType() == void.class) {
                     HookKit.installMethod(module, F_TAB, "底栏净化", "HomeTab#" + n, m, chain -> {
                         Object res = chain.proceed();
@@ -53,6 +55,7 @@ public final class EleTabBarCleaner {
                         if (thiz instanceof ViewGroup) {
                             ViewGroup vg = (ViewGroup) thiz;
                             vg.post(() -> applyOnHomeTab(vg));
+                            vg.postDelayed(() -> applyOnHomeTab(vg), 350);
                         }
                         return res;
                     });

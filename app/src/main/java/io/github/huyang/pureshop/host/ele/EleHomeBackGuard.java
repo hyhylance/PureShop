@@ -19,7 +19,8 @@ import java.util.List;
  */
 public final class EleHomeBackGuard {
     private static final String F_BACK = "ele_home_back";
-    private static final String CLS_MAIN = "me.ele.Launcher";
+    private static final String CLS_MAIN = "me.ele.application.ui.Launcher.LauncherActivity";
+    private static final String CLS_MAIN_ALIAS = "me.ele.Launcher";
 
     private EleHomeBackGuard() {}
 
@@ -28,7 +29,8 @@ public final class EleHomeBackGuard {
             Method obp = Activity.class.getDeclaredMethod("onBackPressed");
             HookKit.installMethod(module, F_BACK, "首页返回刷新确认", "Launcher#onBackPressed", obp, chain -> {
                 Object thiz = chain.getThisObject();
-                if (thiz instanceof Activity && CLS_MAIN.equals(thiz.getClass().getName())
+                String cn = thiz != null ? thiz.getClass().getName() : "";
+                if (thiz instanceof Activity && (CLS_MAIN.equals(cn) || CLS_MAIN_ALIAS.equals(cn))
                     && PrefsStore.getBool(State.appContext, State.KEY_HOME_BACK_DIALOG, true)) {
                     Activity act = (Activity) thiz;
                     Object home = findHomeFragment(act);

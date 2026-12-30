@@ -193,7 +193,8 @@ public final class MainEntry extends XposedModule {
             return cls.equals("com.meituan.android.pt.homepage.activity.MainActivity");
         }
         if (State.currentHost == HostApp.ELE) {
-            return cls.equals("me.ele.Launcher");
+            return cls.equals("me.ele.application.ui.Launcher.LauncherActivity")
+                || cls.equals("me.ele.Launcher");
         }
         return false;
     }

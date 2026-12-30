@@ -390,9 +390,11 @@ public final class SettingsDialogs {
 
             String floatHint = host == HostApp.TAOBAO
                 ? "关闭后仍可长按「我的淘宝」右上角「设置」打开"
-                : host == HostApp.JD
+                : (host == HostApp.JD || host == HostApp.MEITUAN)
                     ? "关闭后仍可长按「我的」右上角「设置」打开"
-                    : "关闭后仍可长按「个人中心」的「设置」打开";
+                    : host == HostApp.ELE
+                        ? "悬浮球入口（关闭后可通过重装或清除配置恢复）"
+                        : "关闭后仍可长按「个人中心」的「设置」打开";
             root.addView(SettingsWidgets.switchRow(act, pad,
                 "显示悬浮球入口", floatHint,
                 true, PrefsStore.getBool(app, State.KEY_FLOAT_ENABLED, true), true,
@@ -498,7 +500,7 @@ public final class SettingsDialogs {
             String hostVer = hostVersionName(act);
             String verExtra = host == HostApp.TAOBAO
                 ? (unlocked ? " · 高级诊断已解锁" : "（连点 5 次解锁抓包诊断）")
-                : " · 支持淘宝 / 京东 / 拼多多";
+                : " · 支持淘宝 / 京东 / 拼多多 / 美团 / 淘宝闪购";
             String verSummary = String.format(Locale.CHINA,
                 "%s %s · PureShop %s (%s)\n热重载 %d 次%s",
                 host.labelZh, hostVer, BuildInfo.VERSION_NAME, BuildInfo.BUILD_STAMP,
@@ -508,6 +510,25 @@ public final class SettingsDialogs {
                 false, false, true,
                 null, (host == HostApp.TAOBAO && !unlocked) ? () -> onVersionTap(act, app, selfRef, scroll) : null,
                 null, null, null, null).row);
+
+            final String repoUrl = "https://github.com/hyhylance/PureShop";
+            root.addView(SettingsWidgets.switchRow(act, pad,
+                "开源地址", repoUrl + " · GPL-3.0",
+                false, false, true,
+                UiStyle.ActionIcon.INFO, () -> {
+                    try {
+                        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl));
+                        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        act.startActivity(it);
+                    } catch (Throwable ignored) {
+                        ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(ClipData.newPlainText("PureShop", repoUrl));
+                            Toast.makeText(act, "已复制项目地址", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                },
+                "打开", null, null, null).row);
 
             root.addView(SettingsWidgets.switchRow(act, pad,
                 "设计参考", "UI 参考 PureDuPan · 多应用架构参考 MapAdKiller · API 102",
