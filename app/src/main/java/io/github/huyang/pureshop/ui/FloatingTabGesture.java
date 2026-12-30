@@ -28,6 +28,14 @@ public final class FloatingTabGesture extends View {
     private MotionEvent nativeDown;
     private boolean dragging = false;
     private boolean closed = false;
+    private final int[] locSelf = new int[2];
+    private final int[] locTabs = new int[2];
+
+    private float[] tabsOffset() {
+        getLocationOnScreen(locSelf);
+        tabs.getLocationOnScreen(locTabs);
+        return new float[]{locSelf[0] - locTabs[0], locSelf[1] - locTabs[1]};
+    }
 
     public FloatingTabGesture(ViewGroup tabs, GlassBackdropView glass) {
         super(tabs.getContext());
@@ -66,7 +74,21 @@ public final class FloatingTabGesture extends View {
     }
 
     private boolean canSelect(View v) {
-        return v != null && v.getVisibility() == VISIBLE && v.isEnabled() && v.isClickable() && v.getWidth() > 0;
+        return v != null && v.getVisibility() == VISIBLE && v.isEnabled() && v.getWidth() > 0
+            && findClickableDeep(v) != null;
+    }
+
+    private static View findClickableDeep(View v) {
+        if (v == null || v.getVisibility() != VISIBLE || !v.isEnabled()) return null;
+        if (v.isClickable()) return v;
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View r = findClickableDeep(vg.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
     }
 
     private float center(View v) {
@@ -92,8 +114,9 @@ public final class FloatingTabGesture extends View {
     public boolean onTouchEvent(MotionEvent ev) {
         if (closed) return false;
         int action = ev.getActionMasked();
-        float x = ev.getX() - tabs.getX();
-        float y = ev.getY() - tabs.getY();
+        float[] off = tabsOffset();
+        float x = ev.getX() + off[0];
+        float y = ev.getY() + off[1];
         if (action == MotionEvent.ACTION_DOWN) {
             cancel();
             if (!tabs.isShown() || tabs.getAlpha() == 0f || selected == null) return false;
@@ -152,7 +175,8 @@ public final class FloatingTabGesture extends View {
         dragging = false;
         preview = null;
         if (target != null && target != selected) {
-            target.performClick();
+            View clickable = findClickableDeep(target);
+            if (clickable != null) clickable.performClick();
             confirm();
             motion.releaseDrag(true);
         } else {
@@ -161,13 +185,12 @@ public final class FloatingTabGesture extends View {
     }
 
     private void dispatchNative(MotionEvent ev) {
-        float dx = -tabs.getX();
-        float dy = -tabs.getY();
-        ev.offsetLocation(dx, dy);
+        float[] off = tabsOffset();
+        ev.offsetLocation(off[0], off[1]);
         try {
             tabs.dispatchTouchEvent(ev);
         } finally {
-            ev.offsetLocation(-dx, -dy);
+            ev.offsetLocation(-off[0], -off[1]);
         }
     }
 

@@ -34,6 +34,7 @@ public final class JdTabBarCleaner {
     private static final String CLS_NAV_FRAG = "com.jingdong.app.mall.navigationbar.JDNavigationFragment";
     private static final String CLS_NAV_BOX = "com.jingdong.app.mall.navigationbar.refactor.view.NavBoxContainer";
     private static final String CLS_NAV_GROUP = "com.jingdong.app.mall.navigationbar.refactor.view.AiNavigationGroup";
+    private static final String CLS_NAV_SHADOW = "com.jingdong.app.mall.navigationbar.refactor.view.AiTabSelectShadow";
     private static final String CLS_NAV_BTN = "com.jingdong.app.mall.navigationbar.refactor.view.AiNavigationButton";
     private static final String CLS_RED_POINT = "com.jingdong.app.mall.navigationbar.refactor.view.AiRedPointView";
     private static final List<String> PROTECTED = Arrays.asList("首页", "我的");
@@ -58,12 +59,75 @@ public final class JdTabBarCleaner {
                 Object res = chain.proceed();
                 Object thiz = chain.getThisObject();
                 if (thiz instanceof ViewGroup) {
-                    redistributeVisibleButtons((ViewGroup) thiz);
+                    ViewGroup vg = (ViewGroup) thiz;
+                    redistributeVisibleButtons(vg);
+                    hideNativeShadowIfGlassOn(vg);
                 }
                 return res;
             });
+            for (Method m : grp.getDeclaredMethods()) {
+                String n = m.getName();
+                if (n.equals("showSelectShadowForIsland") && m.getReturnType() == void.class) {
+                    HookKit.installMethod(module, F_TAB, "底栏净化", "AiNavigationGroup#showSelectShadow", m, chain -> {
+                        if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
+                            Object thiz = chain.getThisObject();
+                            if (thiz instanceof ViewGroup) hideNativeShadowIfGlassOn((ViewGroup) thiz);
+                            return null;
+                        }
+                        return chain.proceed();
+                    });
+                } else if (n.equals("updateIndicator") && m.getReturnType() == void.class) {
+                    HookKit.installMethod(module, F_TAB, "底栏净化", "AiNavigationGroup#updateIndicator", m, chain -> {
+                        if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
+                            Object thiz = chain.getThisObject();
+                            if (thiz instanceof ViewGroup) hideNativeShadowIfGlassOn((ViewGroup) thiz);
+                            return null;
+                        }
+                        return chain.proceed();
+                    });
+                }
+            }
         } catch (Throwable t) {
-            HookState.failed(F_TAB, "底栏净化", "AiNavigationGroup#onLayout", t.getClass().getSimpleName());
+            HookState.failed(F_TAB, "底栏净化", "AiNavigationGroup", t.getClass().getSimpleName());
+        }
+
+        // Also block AiTabSelectShadow directly so JD cannot re-show the gray pill underneath our glass droplet
+        try {
+            Class<?> sh = cl.loadClass(CLS_NAV_SHADOW);
+            for (Method m : sh.getDeclaredMethods()) {
+                String n = m.getName();
+                if ((n.equals("b") || n.equals("c") || n.equals("f") || n.equals("g") || n.equals("h") || n.equals("i"))
+                    && m.getReturnType() == void.class) {
+                    HookKit.installMethod(module, F_TAB, "底栏净化", "AiTabSelectShadow#" + n, m, chain -> {
+                        if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
+                            Object thiz = chain.getThisObject();
+                            if (thiz instanceof View) {
+                                View v = (View) thiz;
+                                v.setVisibility(View.INVISIBLE);
+                                v.setAlpha(0f);
+                            }
+                            return null;
+                        }
+                        return chain.proceed();
+                    });
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void hideNativeShadowIfGlassOn(ViewGroup navGroup) {
+        if (!PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) return;
+        android.view.ViewParent p = navGroup.getParent();
+        int depth = 0;
+        while (p instanceof ViewGroup && depth++ < 6) {
+            ViewGroup vg = (ViewGroup) p;
+            View sh = findByClass(vg, CLS_NAV_SHADOW);
+            if (sh != null) {
+                sh.setVisibility(View.INVISIBLE);
+                sh.setAlpha(0f);
+            }
+            if (CLS_NAV_BOX.equals(vg.getClass().getName())) break;
+            p = vg.getParent();
         }
     }
 

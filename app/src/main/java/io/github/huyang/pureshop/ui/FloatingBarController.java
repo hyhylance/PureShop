@@ -152,6 +152,7 @@ public final class FloatingBarController {
         private int[] origPageRelRules;
         private final List<View> hiddenViews = new ArrayList<>();
         private final List<Integer> hiddenOrigVis = new ArrayList<>();
+        private final List<Float> hiddenOrigAlpha = new ArrayList<>();
         private ViewGroup glassParent;
         private GlassBackdropView glass;
         private FloatingTabGesture gesture;
@@ -539,7 +540,9 @@ public final class FloatingBarController {
             if (v == null || hiddenViews.contains(v)) return;
             hiddenViews.add(v);
             hiddenOrigVis.add(v.getVisibility());
+            hiddenOrigAlpha.add(v.getAlpha());
             v.setVisibility(targetVis);
+            v.setAlpha(0f);
         }
 
         private void hideByNameContains(View node, String substr, int targetVis) {
@@ -580,10 +583,13 @@ public final class FloatingBarController {
                     glass = null;
                 }
                 for (int i = 0; i < hiddenViews.size(); i++) {
-                    hiddenViews.get(i).setVisibility(hiddenOrigVis.get(i));
+                    View hv = hiddenViews.get(i);
+                    hv.setVisibility(hiddenOrigVis.get(i));
+                    hv.setAlpha(hiddenOrigAlpha.get(i));
                 }
                 hiddenViews.clear();
                 hiddenOrigVis.clear();
+                hiddenOrigAlpha.clear();
                 hostBar.setBackground(origHostBg);
                 hostBar.setWillNotDraw(false);
                 hostBar.setPadding(hostBar.getPaddingLeft(), origPaddingTop,
