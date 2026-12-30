@@ -45,8 +45,85 @@ public final class JdTabBarCleaner {
 
     public static void install(XposedModule module, ClassLoader cl) {
         hookNavFragment(module, cl);
+        hookNavGroup(module, cl);
         hookNavButton(module, cl);
         hookRedPoint(module, cl);
+    }
+
+    private static void hookNavGroup(XposedModule module, ClassLoader cl) {
+        try {
+            Class<?> grp = cl.loadClass(CLS_NAV_GROUP);
+            Method ol = grp.getDeclaredMethod("onLayout", boolean.class, int.class, int.class, int.class, int.class);
+            HookKit.installMethod(module, F_TAB, "底栏净化", "AiNavigationGroup#onLayout", ol, chain -> {
+                Object res = chain.proceed();
+                Object thiz = chain.getThisObject();
+                if (thiz instanceof ViewGroup) {
+                    redistributeVisibleButtons((ViewGroup) thiz);
+                }
+                return res;
+            });
+        } catch (Throwable t) {
+            HookState.failed(F_TAB, "底栏净化", "AiNavigationGroup#onLayout", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * When one or more JD bottom tabs (e.g.「逛」) are hidden, AiNavigationGroup still divides width
+     * by total tab count (5), leaving an empty slot on the right. Redistribute visible buttons evenly
+     * across the full capsule inner width.
+     */
+    private static void redistributeVisibleButtons(ViewGroup group) {
+        int totalBtns = 0;
+        List<View> visible = new ArrayList<>();
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View ch = group.getChildAt(i);
+            if (ch == null || !CLS_NAV_BTN.equals(ch.getClass().getName())) continue;
+            totalBtns++;
+            if (ch.getVisibility() == View.VISIBLE) {
+                visible.add(ch);
+            }
+        }
+        int visCount = visible.size();
+        if (visCount == 0 || visCount >= totalBtns) return;
+        int gw = group.getWidth();
+        if (gw <= 0) return;
+
+        // Preserve JD's symmetric left/right inner padding (defaults to ~36px each inside 1188px)
+        int padL = group.getPaddingLeft();
+        int padR = group.getPaddingRight();
+        if (padL == 0 && padR == 0) {
+            int inset = Math.round(9f * group.getResources().getDisplayMetrics().density);
+            padL = inset;
+            padR = inset;
+        }
+        int availW = Math.max(1, gw - padL - padR);
+        int baseW = availW / visCount;
+        int curLeft = padL;
+        for (int i = 0; i < visCount; i++) {
+            View btn = visible.get(i);
+            int targetW = (i == visCount - 1) ? (padL + availW - curLeft) : baseW;
+            int top = btn.getTop();
+            int bottom = btn.getBottom();
+            int h = Math.max(1, bottom - top);
+            if (btn.getLeft() != curLeft || btn.getWidth() != targetW) {
+                btn.measure(
+                    View.MeasureSpec.makeMeasureSpec(targetW, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                btn.layout(curLeft, top, curLeft + targetW, bottom);
+            }
+            curLeft += targetW;
+        }
+        // Keep floating glass droplet aligned with newly centered selected tab
+        android.view.ViewParent p = group.getParent();
+        int depth = 0;
+        while (p instanceof ViewGroup && depth++ < 6) {
+            ViewGroup vg = (ViewGroup) p;
+            if (CLS_NAV_BOX.equals(vg.getClass().getName())) {
+                FloatingBarController.notifySelection(vg);
+                break;
+            }
+            p = vg.getParent();
+        }
     }
 
     private static void hookNavFragment(XposedModule module, ClassLoader cl) {

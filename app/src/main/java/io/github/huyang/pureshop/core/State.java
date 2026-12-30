@@ -40,6 +40,7 @@ public final class State {
     public static final String KEY_POP_KEYWORDS = "pop_keywords";
     public static final String KEY_HIDE_TAB_BADGE = "hide_tab_badge";
     public static final String KEY_HIDDEN_TABS = "hidden_tabs";
+    public static final String KEY_DISABLE_PULL_REFRESH = "disable_pull_refresh";
 
     // Taobao-specific switches
     public static final String KEY_BLOCK_TRACK = "block_track";

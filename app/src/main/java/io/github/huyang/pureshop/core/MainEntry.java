@@ -139,6 +139,9 @@ public final class MainEntry extends XposedModule {
                         String cls = act.getClass().getName();
                         if (isMainActivityForHost(cls)) {
                             FloatingEntry.attach(act);
+                            if (act.getWindow() != null && act.getWindow().getDecorView() != null) {
+                                act.getWindow().getDecorView().postDelayed(() -> FloatingEntry.attach(act), 450);
+                            }
                         }
                     }
                 } catch (Throwable ignored) {
@@ -147,6 +150,27 @@ public final class MainEntry extends XposedModule {
             });
         } catch (Throwable t) {
             HookState.failed("core", "页面生命周期", "Activity#onResume", t.getClass().getSimpleName());
+        }
+
+        try {
+            Method onFocus = Activity.class.getDeclaredMethod("onWindowFocusChanged", boolean.class);
+            HookKit.installMethod(module, "core", "页面生命周期", "Activity#onWindowFocusChanged", onFocus, chain -> {
+                Object res = chain.proceed();
+                try {
+                    Object thiz = chain.getThisObject();
+                    Object arg0 = chain.getArg(0);
+                    if (thiz instanceof Activity && Boolean.TRUE.equals(arg0)) {
+                        Activity act = (Activity) thiz;
+                        if (isMainActivityForHost(act.getClass().getName())) {
+                            FloatingEntry.attach(act);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                return res;
+            });
+        } catch (Throwable t) {
+            HookState.failed("core", "页面生命周期", "Activity#onWindowFocusChanged", t.getClass().getSimpleName());
         }
     }
 

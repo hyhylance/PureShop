@@ -29,6 +29,7 @@ public final class PddHomeBackGuard {
     private PddHomeBackGuard() {}
 
     public static void install(XposedModule module, ClassLoader cl) {
+        hookDisablePullRefresh(module, cl);
         try {
             Class<?> main = cl.loadClass(CLS_MAIN);
             Method obp = main.getDeclaredMethod("onBackPressed");
@@ -87,6 +88,40 @@ public final class PddHomeBackGuard {
         } catch (Throwable t) {
             HookState.failed(F_BACK, "首页返回刷新确认", "Activity#onKeyDown", t.getClass().getSimpleName());
         }
+    }
+
+    private static void hookDisablePullRefresh(XposedModule module, ClassLoader cl) {
+        try {
+            Class<?> plv = cl.loadClass("com.xunmeng.pinduoduo.app_base_ui.widget.ProductListView");
+            Method setEn = plv.getDeclaredMethod("setPullRefreshEnabled", boolean.class);
+            HookKit.installMethod(module, F_BACK, "取消下拉刷新", "ProductListView#setPullRefreshEnabled", setEn, chain -> {
+                if (PrefsStore.getBool(State.appContext, State.KEY_DISABLE_PULL_REFRESH, false)) {
+                    HookState.hit(F_BACK);
+                    return chain.proceed(new Object[]{false});
+                }
+                return chain.proceed();
+            });
+            Method getCan = plv.getDeclaredMethod("getCanPullRefreshListener");
+            HookKit.installMethod(module, F_BACK, "取消下拉刷新", "ProductListView#getCanPullRefreshListener", getCan, chain -> {
+                if (PrefsStore.getBool(State.appContext, State.KEY_DISABLE_PULL_REFRESH, false)) {
+                    return null;
+                }
+                return chain.proceed();
+            });
+        } catch (Throwable t) {
+            HookState.failed(F_BACK, "取消下拉刷新", "ProductListView", t.getClass().getSimpleName());
+        }
+        try {
+            Class<?> ptr = cl.loadClass("in.srain.cube.views.ptr.PtrFrameLayout");
+            Method sp = ptr.getDeclaredMethod("setPullToRefresh", boolean.class);
+            HookKit.installMethod(module, F_BACK, "取消下拉刷新", "PtrFrameLayout#setPullToRefresh", sp, chain -> {
+                if (PrefsStore.getBool(State.appContext, State.KEY_DISABLE_PULL_REFRESH, false)) {
+                    HookState.hit(F_BACK);
+                    return chain.proceed(new Object[]{false});
+                }
+                return chain.proceed();
+            });
+        } catch (Throwable ignored) {}
     }
 
     private static boolean handleBack(Activity act, Object knownHomeFrag, String source) {

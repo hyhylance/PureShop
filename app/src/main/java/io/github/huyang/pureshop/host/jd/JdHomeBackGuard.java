@@ -27,6 +27,7 @@ public final class JdHomeBackGuard {
     private JdHomeBackGuard() {}
 
     public static void install(XposedModule module, ClassLoader cl) {
+        hookDisablePullRefresh(module, cl);
         try {
             Class<?> main = cl.loadClass(CLS_MAIN);
             Method okd = main.getDeclaredMethod("onKeyDown", int.class, KeyEvent.class);
@@ -59,6 +60,24 @@ public final class JdHomeBackGuard {
             });
         } catch (Throwable t) {
             HookState.failed(F_BACK, "首页返回刷新确认", "MainFrameActivity#onKeyDown", t.getClass().getSimpleName());
+        }
+    }
+
+    private static void hookDisablePullRefresh(XposedModule module, ClassLoader cl) {
+        try {
+            Class<?> bvr = cl.loadClass("com.jingdong.app.mall.home.pullrefresh.base.BaseVerticalRefresh");
+            for (String name : new String[]{"onInterceptTouchEvent", "onTouchEvent"}) {
+                Method m = bvr.getDeclaredMethod(name, android.view.MotionEvent.class);
+                HookKit.installMethod(module, F_BACK, "取消下拉刷新", "BaseVerticalRefresh#" + name, m, chain -> {
+                    if (PrefsStore.getBool(State.appContext, State.KEY_DISABLE_PULL_REFRESH, false)) {
+                        HookState.hit(F_BACK);
+                        return false;
+                    }
+                    return chain.proceed();
+                });
+            }
+        } catch (Throwable t) {
+            HookState.failed(F_BACK, "取消下拉刷新", "BaseVerticalRefresh", t.getClass().getSimpleName());
         }
     }
 

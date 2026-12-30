@@ -32,8 +32,8 @@
 | 开屏 / 更新 / 摇一摇 / 弹窗 | `JdPurifier` | `ADActivity`、`BaseSplashView`、`UpdateInitialization`（弹窗/浮层/红点）、`HomeShakeCtrl`、`RecommendXPoplayer` | 开 / 开 / 关 / 关 |
 | 我的京东净化 | `JdMineCleaner` | 分项隐藏「我的」页 **`推荐` / `潮流好货` / `点评`**（全选隐藏时折叠整个 `PersonalRecommendContentLayout` 并跳过请求）；长按右上角「设置」（`id=cb`）打开模块面板 | 开 |
 | 消息页上拉选项框隐藏 | `JdMessageCleaner` | 完整隐藏「消息」页底部可上拉选项框（`ResizableView`、`RecommendFloatWidget`、`RecommendContentTabWidget`、`RecommendChildFrameLayout`，包含「推荐」「奶茶杏色男T恤」等热词与推荐流） | 开 |
-| 首页返回确认弹窗 | `JdHomeBackGuard` | 拦截 `MainFrameActivity#onKeyDown`（`JDHomeFragment`），弹「刷新 / 取消」并提示再次返回退出京东；「刷新」触发列表回顶与刷新 | 开 |
-| 底栏精简、角标与液态玻璃 | `JdTabBarCleaner` / `FloatingBarController` | 动态发现并隐藏 `AiNavigationButton`（保护「首页」「我的」）、隐藏 `AiRedPointView` 角标、可选隐藏「东东AI入口」、支持 AGSL 液态玻璃悬浮底栏（含实时预览） | 可选 |
+| 首页返回确认弹窗 | `JdHomeBackGuard` | 拦截 `MainFrameActivity#onKeyDown`（`JDHomeFragment`），弹「刷新 / 取消」并提示再次返回退出京东；「刷新」触发列表回顶与刷新；支持「取消下拉刷新」 | 开 |
+| 底栏精简、角标与液态玻璃 | `JdTabBarCleaner` / `FloatingBarController` | 动态发现并隐藏 `AiNavigationButton`（保护「首页」「我的」，隐藏后自动重排其余标签占满底栏）、隐藏 `AiRedPointView` 角标、可选隐藏「东东AI入口」、支持 AGSL 液态玻璃悬浮底栏（含实时预览） | 可选 |
 
 ### 3. 拼多多 (`com.xunmeng.pinduoduo` `8.38.0`, `versionCode=83800`)
 
@@ -42,7 +42,7 @@
 | 开屏 / 弹窗拦截 | `PddPurifier` | `SplashConfig#getShowTimes` 置零、`PopupManager`（记录来源 + 关键词/全拦截） | 开 / 关 |
 | 个人中心净化 | `PddPersonalCleaner` | 隐藏「个人中心」底部商品推荐（`SpringListView` 内 `ScrollSpeedOptProductListView` 容器）及中部「广告图」横幅；长按网格中的「设置」打开模块面板 | 开 |
 | 聊天/消息页商品推荐隐藏 | `PddChatCleaner` | 隐藏「聊天」页底部商品推荐（`ChatParentProductListView` 内 `ScrollSpeedOptProductListView` 容器）并禁用嵌套上拉，完整保留全部聊天会话 | 开 |
-| 首页返回确认弹窗 | `PddHomeBackGuard` | 拦截 `MainFrameActivity#onBackPressed` / `HomeFragment#onBackPressed` / `onKeyDown`，弹「刷新 / 取消」并提示再次返回退出拼多多；「刷新」调用 `onBottomDoubleTap` 与列表回顶 | 开 |
+| 首页返回确认弹窗 | `PddHomeBackGuard` | 拦截 `MainFrameActivity#onBackPressed` / `HomeFragment#onBackPressed` / `onKeyDown`，弹「刷新 / 取消」并提示再次返回退出拼多多；「刷新」调用 `onBottomDoubleTap` 与列表回顶；支持「取消下拉刷新」 | 开 |
 | 底栏精简、角标与液态玻璃 | `PddTabBarCleaner` / `FloatingBarController` | 动态发现并隐藏 `PddTabView` / `TabRelativeLayout`（保护「首页」「个人中心」）、隐藏 `HomeTextView` 角标与红点、拦截 `PddTabView#e/#o` 白底绘制以启用透明 AGSL 液态玻璃悬浮底栏（含实时预览） | 可选 |
 
 ## 从 TaoCoinX 迁移
@@ -72,3 +72,13 @@ adb shell su -c cat /data/data/<PKG>/files/pureshop/last_cmd_result.json
 ```
 
 支持的命令：`STATUS` / `HEALTH`、`TABS`、`HIDE_TAB`、`POP_RECENT`、`PHOTO_LATEST`（仅淘宝）、`SET_PREF`、`CLEAR_CAPTURE`。
+
+## 参考项目
+
+感谢以下开源项目提供的架构、UI 与实现思路参考：
+
+- [MapAdKiller](https://github.com/ldxm666/MapAdKiller) — 多应用 LSPosed 单入口分发与作用域配置架构
+- [PureDuPan](https://github.com/xiyunmn/PureDuPan) — 双层卡片设置界面、弹窗毛玻璃背景与 Android 13+ AGSL 液态玻璃悬浮底栏交互
+- [TaobaoCoinAssistant](https://github.com/Doplars/TaobaoCoinAssistant) — 早期调研淘宝页面结构参考
+- [uxian](https://github.com/TanCan1998/uxian) — 早期调研 LSPosed 模块工程结构参考
+- [piggyhand-fish](https://github.com/Lotuszn/piggyhand-fish) — 早期调研 LSPosed 模块 Hook 实践参考

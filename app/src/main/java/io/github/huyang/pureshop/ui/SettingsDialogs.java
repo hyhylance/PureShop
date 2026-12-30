@@ -261,6 +261,13 @@ public final class SettingsDialogs {
                     v -> PrefsStore.putBool(app, State.KEY_FLOATING_BAR_ENABLED, v)).row);
             }
 
+            // Common pull-to-refresh toggle (all 3 apps)
+            root.addView(SettingsWidgets.switchRow(act, pad,
+                "取消下拉刷新", "阻止列表顶部下拉触发刷新（保留上拉加载更多）",
+                true, PrefsStore.getBool(app, State.KEY_DISABLE_PULL_REFRESH, false), true,
+                null, null, null, null, null,
+                v -> PrefsStore.putBool(app, State.KEY_DISABLE_PULL_REFRESH, v)).row);
+
             // --- Group 3: 外观与工具 ---
             root.addView(SettingsWidgets.gap(act, 10));
             root.addView(SettingsWidgets.sectionTitle(act, pad, "外观与工具"));

@@ -51,6 +51,31 @@ public final class HomeBackGuard {
         hookSmartBackRefresh(module, cl);
         hookClickBackTrigger(module, cl);
         hookExitByBack(module, cl);
+        hookDisablePullRefresh(module, cl);
+    }
+
+    private static void hookDisablePullRefresh(XposedModule module, ClassLoader cl) {
+        Class<?> cls = HookKit.loadClass(cl, "com.taobao.uikit.extend.component.refresh.TBSwipeRefreshLayout");
+        if (cls == null) return;
+        Method enable = ReflectUtil.findMethod(cls, "enablePullRefresh", boolean.class);
+        if (enable != null) {
+            HookKit.installMethod(module, F_BACK_REFRESH, "取消下拉刷新", "TBSwipeRefreshLayout#enablePullRefresh", enable, chain -> {
+                if (PrefsStore.getBool(State.appContext, State.KEY_DISABLE_PULL_REFRESH, false)) {
+                    return chain.proceed(new Object[]{Boolean.FALSE});
+                }
+                return chain.proceed();
+            });
+        }
+        Method pullTouch = ReflectUtil.findMethod(cls, "handlePullTouchEvent", android.view.MotionEvent.class, int.class);
+        if (pullTouch != null && pullTouch.getReturnType() == boolean.class) {
+            HookKit.installMethod(module, F_BACK_REFRESH, "取消下拉刷新", "TBSwipeRefreshLayout#handlePullTouchEvent", pullTouch, chain -> {
+                if (PrefsStore.getBool(State.appContext, State.KEY_DISABLE_PULL_REFRESH, false)) {
+                    HookState.hit(F_BACK_REFRESH);
+                    return Boolean.FALSE;
+                }
+                return chain.proceed();
+            });
+        }
     }
 
     private static void hookSmartBackRefresh(XposedModule module, ClassLoader cl) {

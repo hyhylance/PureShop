@@ -45,18 +45,27 @@ public final class FloatingEntry {
                 ViewGroup root = (ViewGroup) decor;
                 View existing = root.findViewWithTag(TAG_VIEW);
                 if (existing instanceof TextView) {
-                    applyPillStyle(act, (TextView) existing);
-                    ATTACHED.put(act, existing);
-                    positionView(act, existing);
+                    TextView tv = (TextView) existing;
+                    applyPillStyle(act, tv);
+                    tv.setVisibility(View.VISIBLE);
+                    tv.setAlpha(1f);
+                    tv.setScaleX(1f);
+                    tv.setScaleY(1f);
+                    tv.setTranslationZ(dp(act, 60));
+                    tv.bringToFront();
+                    ATTACHED.put(act, tv);
+                    positionView(act, root, tv);
                     return;
                 }
                 TextView pill = buildPill(act);
+                pill.setTranslationZ(dp(act, 60));
                 int sizePx = dp(act, 44);
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(sizePx, sizePx);
                 lp.gravity = Gravity.TOP | Gravity.START;
                 root.addView(pill, lp);
+                pill.bringToFront();
                 ATTACHED.put(act, pill);
-                positionView(act, pill);
+                positionView(act, root, pill);
             } catch (Throwable ignored) {
             }
         });
@@ -121,13 +130,18 @@ public final class FloatingEntry {
         tv.setBackground(bg);
     }
 
-    private static void positionView(Activity act, View v) {
+    private static void positionView(Activity act, ViewGroup root, View v) {
         DisplayMetrics dm = act.getResources().getDisplayMetrics();
+        int maxW = root != null && root.getWidth() > 0 ? root.getWidth() : dm.widthPixels;
+        int maxH = root != null && root.getHeight() > 0 ? root.getHeight() : dm.heightPixels;
+        if (maxW <= 0 || maxH <= 0) return;
         float rx = PrefsStore.getFloat(act, State.KEY_FLOAT_X, 0.86f);
         float ry = PrefsStore.getFloat(act, State.KEY_FLOAT_Y, 0.36f);
+        if (Float.isNaN(rx) || Float.isInfinite(rx)) rx = 0.86f;
+        if (Float.isNaN(ry) || Float.isInfinite(ry)) ry = 0.36f;
         int size = dp(act, 44);
-        float x = Math.max(0f, Math.min(dm.widthPixels - size, rx * dm.widthPixels));
-        float y = Math.max(dp(act, 40), Math.min(dm.heightPixels - size - dp(act, 40), ry * dm.heightPixels));
+        float x = Math.max(0f, Math.min(maxW - size, rx * maxW));
+        float y = Math.max(dp(act, 40), Math.min(maxH - size - dp(act, 40), ry * maxH));
         v.setX(x);
         v.setY(y);
     }
