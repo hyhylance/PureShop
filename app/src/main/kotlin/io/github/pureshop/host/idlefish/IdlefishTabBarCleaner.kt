@@ -13,12 +13,24 @@ import io.github.libxposed.api.XposedModule
 import io.github.pureshop.core.HookKit
 import io.github.pureshop.core.HookState
 import io.github.pureshop.core.PrefsStore
+import io.github.pureshop.core.ReflectUtil
 import io.github.pureshop.core.State
 import io.github.pureshop.ui.FloatingBarController
 import java.util.WeakHashMap
+import kotlin.math.abs
 
 /**
  * Idlefish bottom tab bar cleaner (MainNavigateTabIndicator + indicator_itmes + post_wrapper).
+ *
+ * Key invariants:
+ * 1. NEVER set translationY on indicator_itmes (row) because GlassBackdropView anchors its
+ *    capsule draw origin to nativeTabs.y (= row.y). Moving row drags the whole capsule with it.
+ *    Instead, center each tab's inner LinearLayout#tab (Gravity.CENTER, originally BOTTOM).
+ * 2. Pass MainNavigateTabViewPager (id/id_pager) explicitly as GlassBackdropView's source because
+ *    FloatingBarController.findSafeSourceSibling skips class names containing "Nav".
+ * 3. Idlefish tabs never call View.setSelected(true), so track the active tab index from
+ *    MainNavigateTabIndicator#getCurrentIndex / setCurrSelectedIndex / setCurrentItem / setViewPage
+ *    and pass it to FloatingBarController.notifySelectedTab so the liquid-glass droplet renders.
  */
 object IdlefishTabBarCleaner {
     private const val F_TAB = "fish_tabbar"
@@ -27,6 +39,7 @@ object IdlefishTabBarCleaner {
     private val protectedTabs = setOf("闲鱼", "我的")
     private val discovered = LinkedHashSet<String>()
     private val watchedIndicators = WeakHashMap<ViewGroup, Boolean>()
+    @Volatile private var lastPagerIdx = 0
 
     @JvmStatic
     fun install(module: XposedModule, cl: ClassLoader) {
@@ -35,14 +48,25 @@ object IdlefishTabBarCleaner {
             for (m in ind.declaredMethods) {
                 val n = m.name
                 if ((n == "onAttachedToWindow" || n == "initView" || n == "setCurrSelectedIndex"
-                        || n == "setCurrentItem" || n == "refreshTabIcon" || n == "setTabBackground")
+                        || n == "setCurrentItem" || n == "setViewPage" || n == "onClick"
+                        || n == "refreshTabIcon" || n == "setTabBackground")
                     && m.returnType == Void.TYPE
                 ) {
                     HookKit.installMethod(module, F_TAB, "底栏净化", "MainNavigateTabIndicator#$n", m) { chain ->
+                        if (n == "setCurrSelectedIndex" || n == "setCurrentItem" || n == "setViewPage") {
+                            val a0 = chain.args.getOrNull(0)
+                            if (a0 is Int && a0 >= 0) lastPagerIdx = a0
+                        }
                         val res = chain.proceed()
                         (chain.thisObject as? ViewGroup)?.let { vg ->
+                            if (n == "setCurrSelectedIndex" || n == "setCurrentItem"
+                                || n == "setViewPage" || n == "onClick"
+                            ) {
+                                val clicked = if (n == "onClick") chain.args.getOrNull(0) as? View else null
+                                syncSelectedTab(vg, clicked)
+                            }
                             vg.post { applyOnIndicator(vg) }
-                            vg.postDelayed({ applyOnIndicator(vg) }, 350)
+                            vg.postDelayed({ applyOnIndicator(vg) }, 220)
                         }
                         res
                     }
@@ -62,8 +86,6 @@ object IdlefishTabBarCleaner {
         val bgView = if (bgId != 0) ind.findViewById<View>(bgId) else null
         val containerId = ind.resources.getIdentifier("indicator_item_container", "id", pkg)
         val itemContainer = if (containerId != 0) ind.findViewById<View>(containerId) else null
-        val rootId = ind.resources.getIdentifier("home_indicator_root", "id", pkg)
-        val homeRoot = (if (rootId != 0) ind.findViewById<View>(rootId) else null) as? ViewGroup
         val postId = ind.resources.getIdentifier("post_wrapper", "id", pkg)
         val postWrapper = if (postId != 0) ind.findViewById<View>(postId) else null
 
@@ -93,6 +115,7 @@ object IdlefishTabBarCleaner {
                 if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
                     clearWhiteChrome(v as ViewGroup)
                     centerTabsInGlass(v)
+                    syncSelectedTab(v, null)
                 }
             }
         }
@@ -111,6 +134,7 @@ object IdlefishTabBarCleaner {
             postWrapper?.translationY = 0f
             postWrapper?.scaleX = 1f
             postWrapper?.scaleY = 1f
+            restoreTabGravity(row)
         }
 
         // Keep center yellow「卖闲置」post_wrapper aligned with ThirdMainTabView even when tabs are hidden
@@ -128,12 +152,124 @@ object IdlefishTabBarCleaner {
         if (PrefsStore.getBool(State.appContext, State.KEY_HIDE_TAB_BADGE, false)) {
             hideBadges(row)
         }
-        // Pass null as sourceOverride so FloatingBarController samples the page sibling behind the bar
-        // instead of sampling indicator_bg (which is a child of ind).
-        FloatingBarController.attachOrUpdate(FloatingBarController.Mode.IDLEFISH, ind, row, null)
-        FloatingBarController.notifySelection(ind)
+
+        // Explicitly locate MainNavigateTabViewPager (id/id_pager) because its class name contains "Nav"
+        // and FloatingBarController.findSafeSourceSibling skips views containing "Nav".
+        val pagerSource = findPagerSibling(ind)
+        FloatingBarController.attachOrUpdate(FloatingBarController.Mode.IDLEFISH, ind, row, pagerSource)
+        syncSelectedTab(ind, null)
         if (glassOn) {
-            ind.post { centerTabsInGlass(ind) }
+            ind.post {
+                centerTabsInGlass(ind)
+                syncSelectedTab(ind, null)
+            }
+        }
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private fun findPagerSibling(ind: ViewGroup): View? {
+        val parent = ind.parent as? ViewGroup ?: return null
+        val pkg = ind.context.packageName
+        val pagerId = ind.resources.getIdentifier("id_pager", "id", pkg)
+        if (pagerId != 0) {
+            val v = parent.findViewById<View>(pagerId)
+            if (v != null && v !== ind) return v
+        }
+        for (i in 0 until parent.childCount) {
+            val ch = parent.getChildAt(i) ?: continue
+            if (ch !== ind && ch.javaClass.simpleName.contains("MainNavigateTabViewPager")) {
+                return ch
+            }
+        }
+        return null
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private fun syncSelectedTab(ind: ViewGroup, clickedHint: View?) {
+        val pkg = ind.context.packageName
+        val rowId = ind.resources.getIdentifier("indicator_itmes", "id", pkg)
+        val row = (if (rowId != 0) ind.findViewById<View>(rowId) else null) as? ViewGroup ?: return
+
+        // If user directly clicked one of the non-publish tab children of row, prefer it immediately
+        if (clickedHint != null) {
+            val direct = findDirectTabChild(row, clickedHint)
+            if (direct != null && direct.visibility == View.VISIBLE
+                && !direct.javaClass.simpleName.contains("ThirdMainTab")
+            ) {
+                FloatingBarController.notifySelectedTab(ind, direct)
+                return
+            }
+        }
+
+        val curIdx = (ReflectUtil.callNoArg(ind, "getCurrentIndex") as? Int)
+            ?.takeIf { it >= 0 } ?: lastPagerIdx
+        lastPagerIdx = curIdx
+
+        var sel: View? = runCatching {
+            ReflectUtil.call(ind, "getTabView", arrayOf(Int::class.javaPrimitiveType!!), curIdx) as? View
+        }.getOrNull()
+        if (sel != null && sel.parent !== row) {
+            sel = findDirectTabChild(row, sel)
+        }
+        if (sel == null || sel.visibility != View.VISIBLE || sel.javaClass.simpleName.contains("ThirdMainTab")) {
+            sel = resolveTabByPagerIndex(row, curIdx)
+        }
+        if (sel == null || sel.visibility != View.VISIBLE) {
+            sel = firstVisibleNonPublishTab(row)
+        }
+        if (sel != null) {
+            FloatingBarController.notifySelectedTab(ind, sel)
+        }
+    }
+
+    private fun findDirectTabChild(row: ViewGroup, node: View?): View? {
+        var cur: View? = node
+        var depth = 0
+        while (cur != null && depth++ < 8) {
+            if (cur.parent === row) return cur
+            cur = cur.parent as? View
+        }
+        return null
+    }
+
+    private fun resolveTabByPagerIndex(row: ViewGroup, pagerIdx: Int): View? {
+        val targetSimple = when (pagerIdx) {
+            0 -> "FirstMainTab"
+            1 -> "CityMainTab"
+            2 -> "ForthMainTab"
+            3 -> "FifthMainTab"
+            else -> null
+        } ?: return null
+        for (i in 0 until row.childCount) {
+            val ch = row.getChildAt(i) ?: continue
+            if (ch.javaClass.simpleName.contains(targetSimple) && ch.visibility == View.VISIBLE) {
+                return ch
+            }
+        }
+        return null
+    }
+
+    private fun firstVisibleNonPublishTab(row: ViewGroup): View? {
+        for (i in 0 until row.childCount) {
+            val ch = row.getChildAt(i) ?: continue
+            if (ch.visibility == View.VISIBLE && !ch.javaClass.simpleName.contains("ThirdMainTab")) {
+                return ch
+            }
+        }
+        return null
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private fun restoreTabGravity(row: ViewGroup) {
+        val pkg = row.context.packageName
+        val tabId = row.resources.getIdentifier("tab", "id", pkg)
+        for (i in 0 until row.childCount) {
+            val tabRoot = row.getChildAt(i) ?: continue
+            val inner = if (tabId != 0) tabRoot.findViewById<View>(tabId) as? LinearLayout else null
+            if (inner != null) {
+                inner.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                inner.translationY = 0f
+            }
         }
     }
 
@@ -146,96 +282,103 @@ object IdlefishTabBarCleaner {
         val containerId = ind.resources.getIdentifier("indicator_item_container", "id", pkg)
         val rowId = ind.resources.getIdentifier("indicator_itmes", "id", pkg)
         val postId = ind.resources.getIdentifier("post_wrapper", "id", pkg)
+        val tabId = ind.resources.getIdentifier("tab", "id", pkg)
 
         val homeRoot = (if (rootId != 0) ind.findViewById<View>(rootId) else null) as? ViewGroup
         val itemContainer = (if (containerId != 0) ind.findViewById<View>(containerId) else null) as? ViewGroup
         val row = (if (rowId != 0) ind.findViewById<View>(rowId) else null) as? ViewGroup
         val postWrapper = if (postId != 0) ind.findViewById<View>(postId) else null
 
-        // Remove native bottom/top padding designed for tall non-floating bar AND resize homeRoot to barH
-        // (home_indicator_root defaults to ~108dp tall; if left taller than barH, ALIGN_PARENT_BOTTOM
-        // children like indicator_item_container overflow below the floating glass capsule!)
+        // Keep ind / homeRoot / itemContainer / row strictly pinned to y = 0..barH (translationY = 0f)
+        // so GlassBackdropView stays aligned with the capsule and NEVER drifts upward!
         if (ind.paddingTop != 0 || ind.paddingBottom != 0) ind.setPadding(ind.paddingLeft, 0, ind.paddingRight, 0)
         homeRoot?.let {
             if (it.paddingTop != 0 || it.paddingBottom != 0) it.setPadding(it.paddingLeft, 0, it.paddingRight, 0)
-            it.layoutParams?.let { lp ->
-                if (lp.height != barH) {
-                    lp.height = barH
-                    if (lp is ViewGroup.MarginLayoutParams) {
-                        lp.topMargin = 0
-                        lp.bottomMargin = 0
-                    }
-                    it.layoutParams = lp
-                }
-            }
+            if (it.translationY != 0f) it.translationY = 0f
+            setExactHeight(it, barH)
         }
         itemContainer?.let {
             if (it.paddingTop != 0 || it.paddingBottom != 0) it.setPadding(it.paddingLeft, 0, it.paddingRight, 0)
-            it.translationY = 0f
-            it.layoutParams?.let { lp ->
-                if (lp.height != barH) {
-                    lp.height = barH
-                    if (lp is ViewGroup.MarginLayoutParams) {
-                        lp.topMargin = 0
-                        lp.bottomMargin = 0
-                    }
-                    it.layoutParams = lp
-                }
-            }
+            if (it.translationY != 0f) it.translationY = 0f
+            setExactHeight(it, barH)
         }
         if (row != null) {
             if (row.paddingTop != 0 || row.paddingBottom != 0) row.setPadding(row.paddingLeft, 0, row.paddingRight, 0)
-            row.layoutParams?.let { lp ->
-                if (lp.height != barH) {
-                    lp.height = barH
-                    if (lp is ViewGroup.MarginLayoutParams) {
-                        lp.topMargin = 0
-                        lp.bottomMargin = 0
-                    }
-                    row.layoutParams = lp
-                }
-            }
-            // Remove per-tab top/bottom padding & measure actual icon+text vertical bounds inside ind
-            val indLoc = IntArray(2)
-            ind.getLocationInWindow(indLoc)
-            var minTop = Int.MAX_VALUE
-            var maxBottom = Int.MIN_VALUE
-            val childLoc = IntArray(2)
+            if (row.translationY != 0f) row.translationY = 0f
+            setExactHeight(row, barH)
+
+            val d = ind.resources.displayMetrics.density
+            val unreadId = ind.resources.getIdentifier("tv_msg_unread", "id", pkg)
+            val iconId = ind.resources.getIdentifier("tab_icon", "id", pkg)
+            val titleId = ind.resources.getIdentifier("tab_title", "id", pkg)
             for (i in 0 until row.childCount) {
-                val tab = row.getChildAt(i) ?: continue
-                if (tab.visibility != View.VISIBLE) continue
-                if (tab.javaClass.simpleName.contains("ThirdMainTab")) continue
-                if (tab.paddingTop != 0 || tab.paddingBottom != 0) {
-                    tab.setPadding(tab.paddingLeft, 0, tab.paddingRight, 0)
+                val tabRoot = row.getChildAt(i) ?: continue
+                if (tabRoot.visibility != View.VISIBLE) continue
+                if (tabRoot.javaClass.simpleName.contains("ThirdMainTab")) continue
+                if (tabRoot.paddingTop != 0 || tabRoot.paddingBottom != 0) {
+                    tabRoot.setPadding(tabRoot.paddingLeft, 0, tabRoot.paddingRight, 0)
                 }
-                if (tab is LinearLayout) {
-                    tab.gravity = Gravity.CENTER
+                setExactHeight(tabRoot, barH)
+
+                val innerTab = if (tabId != 0) tabRoot.findViewById<View>(tabId) as? LinearLayout else null
+                if (innerTab != null) {
+                    // Idlefish sets Gravity.BOTTOM (0x50) on #tab with MATCH_PARENT height.
+                    // Switching to Gravity.CENTER places icon + title squarely in the middle of the capsule!
+                    val targetGravity = Gravity.CENTER
+                    if (innerTab.gravity != targetGravity) {
+                        innerTab.gravity = targetGravity
+                    }
+                    if (innerTab.paddingTop != 0 || innerTab.paddingBottom != 0) {
+                        innerTab.setPadding(innerTab.paddingLeft, 0, innerTab.paddingRight, 0)
+                    }
+                    innerTab.translationY = 0f
                 }
-                collectVisualYBounds(tab, indLoc[1], childLoc) { t, b ->
-                    if (t < minTop) minTop = t
-                    if (b > maxBottom) maxBottom = b
+
+                // Clear any bottom margin on tab_title designed for the native flat bar
+                if (titleId != 0) {
+                    val tv = tabRoot.findViewById<View>(titleId)
+                    val tlp = tv?.layoutParams as? ViewGroup.MarginLayoutParams
+                    if (tlp != null && (tlp.bottomMargin != 0 || tlp.topMargin != 0)) {
+                        tlp.topMargin = 0
+                        tlp.bottomMargin = 0
+                        tv.layoutParams = tlp
+                    }
                 }
-            }
-            if (minTop < maxBottom) {
-                val curCenterY = (minTop + maxBottom) / 2f
-                val targetCenterY = barH / 2f
-                val delta = targetCenterY - curCenterY
-                if (kotlin.math.abs(delta) > 1f) {
-                    row.translationY = (row.translationY + delta).coerceIn(-barH * 1.2f, barH * 0.5f)
+                // Slight downward nudge on icon when there is transparent padding at bottom of tab_icon
+                if (iconId != 0) {
+                    val ic = tabRoot.findViewById<View>(iconId)
+                    val ilp = ic?.layoutParams as? ViewGroup.MarginLayoutParams
+                    if (ilp != null && ilp.bottomMargin != 0) {
+                        ilp.bottomMargin = 0
+                        ic.layoutParams = ilp
+                    }
+                }
+                // Keep unread badge cleanly positioned near the message icon rather than kissing the top rim
+                if (unreadId != 0) {
+                    val badge = tabRoot.findViewById<View>(unreadId)
+                    if (badge != null && badge.visibility == View.VISIBLE) {
+                        badge.translationY = (3f * d)
+                    }
                 }
             }
         }
+
         if (postWrapper != null && postWrapper.height > 0) {
             val indLoc = IntArray(2)
             ind.getLocationInWindow(indLoc)
-            val iconBounds = findLargestLeafBounds(postWrapper, indLoc[1])
-            val visualH = if (iconBounds != null && iconBounds.second > iconBounds.first) {
-                (iconBounds.second - iconBounds.first) / postWrapper.scaleY.coerceAtLeast(0.1f)
+            val ballId = ind.resources.getIdentifier("post_ball_bg", "id", pkg)
+            val ballView = if (ballId != 0) postWrapper.findViewById<View>(ballId) else null
+            val visualH = if (ballView != null && ballView.height > 0) {
+                ballView.height.toFloat()
             } else {
-                postWrapper.height.toFloat()
+                val iconBounds = findLargestLeafBounds(postWrapper, indLoc[1])
+                if (iconBounds != null && iconBounds.second > iconBounds.first) {
+                    (iconBounds.second - iconBounds.first) / postWrapper.scaleY.coerceAtLeast(0.1f)
+                } else {
+                    postWrapper.height.toFloat()
+                }
             }
-            // Scale the oversized yellow「卖闲置」circle down so it sits harmoniously inside the glass
-            // capsule (matching the visual weight of the other tabs and never poking outside the rim).
+            // Scale the oversized yellow「卖闲置」circle down so it sits harmoniously inside the glass capsule
             val targetSize = barH * 0.68f
             val desiredScale = (targetSize / visualH).coerceIn(0.50f, 0.80f)
             postWrapper.pivotX = postWrapper.width / 2f
@@ -243,20 +386,35 @@ object IdlefishTabBarCleaner {
             postWrapper.scaleX = desiredScale
             postWrapper.scaleY = desiredScale
 
-            // Re-measure actual rendered yellow circle bounds after scaling to center it dead-on barH / 2
-            val afterBounds = findLargestLeafBounds(postWrapper, indLoc[1])
-            val curCenterY = if (afterBounds != null) {
-                (afterBounds.first + afterBounds.second) / 2f
+            val refView = ballView ?: postWrapper
+            val curCenterY = if (ballView != null && ballView.height > 0) {
+                val refLoc = IntArray(2)
+                refView.getLocationInWindow(refLoc)
+                (refLoc[1] - indLoc[1]) + refView.height * effectiveScaleY(refView) / 2f
             } else {
-                val postLoc = IntArray(2)
-                postWrapper.getLocationInWindow(postLoc)
-                (postLoc[1] - indLoc[1]) + (postWrapper.height * desiredScale) / 2f
+                val afterBounds = findLargestLeafBounds(postWrapper, indLoc[1])
+                if (afterBounds != null) (afterBounds.first + afterBounds.second) / 2f else barH / 2f
             }
             val delta = (barH / 2f) - curCenterY
-            if (kotlin.math.abs(delta) > 1f) {
+            if (abs(delta) > 1f) {
                 postWrapper.translationY = (postWrapper.translationY + delta).coerceIn(-barH * 0.8f, barH * 0.8f)
             }
         }
+    }
+
+    private fun setExactHeight(v: View, h: Int) {
+        val lp = v.layoutParams ?: return
+        var changed = false
+        if (lp.height != h) {
+            lp.height = h
+            changed = true
+        }
+        if (lp is ViewGroup.MarginLayoutParams && (lp.topMargin != 0 || lp.bottomMargin != 0)) {
+            lp.topMargin = 0
+            lp.bottomMargin = 0
+            changed = true
+        }
+        if (changed) v.layoutParams = lp
     }
 
     private fun findLargestLeafBounds(v: View, indTopWin: Int): Pair<Float, Float>? {
@@ -293,39 +451,6 @@ object IdlefishTabBarCleaner {
         return s
     }
 
-    private fun collectVisualYBounds(v: View, indTopWin: Int, tmpLoc: IntArray, onRange: (Int, Int) -> Unit) {
-        if (v.visibility != View.VISIBLE || v.height <= 0 || v.width <= 0) return
-        // Skip unread badge/red-dot views so badge height does not skew icon+label vertical centering
-        if (v.id != View.NO_ID) {
-            val nm = runCatching { v.resources.getResourceEntryName(v.id).orEmpty() }.getOrDefault("")
-            if (nm.contains("badge") || nm.contains("red") || nm.contains("dot") || nm.contains("unread")) return
-        }
-        if (v is TextView) {
-            val txt = v.text?.toString()?.trim().orEmpty()
-            if (txt.isEmpty() || txt.any { it.isDigit() } || txt.length > 5) return
-            v.getLocationInWindow(tmpLoc)
-            val top = tmpLoc[1] - indTopWin
-            val bottom = top + v.height
-            onRange(top, bottom)
-            return
-        }
-        if (v is ImageView) {
-            // Skip tiny dots or full-bar background views
-            val d = v.resources.displayMetrics.density
-            if (v.height < (14 * d).toInt() || v.height > (48 * d).toInt()) return
-            v.getLocationInWindow(tmpLoc)
-            val top = tmpLoc[1] - indTopWin
-            val bottom = top + v.height
-            onRange(top, bottom)
-            return
-        }
-        if (v is ViewGroup) {
-            for (i in 0 until v.childCount) {
-                collectVisualYBounds(v.getChildAt(i), indTopWin, tmpLoc, onRange)
-            }
-        }
-    }
-
     @SuppressLint("DiscouragedApi")
     private fun clearWhiteChrome(ind: ViewGroup) {
         val pkg = ind.context.packageName
@@ -334,6 +459,8 @@ object IdlefishTabBarCleaner {
         val rootId = ind.resources.getIdentifier("home_indicator_root", "id", pkg)
         val rowId = ind.resources.getIdentifier("indicator_itmes", "id", pkg)
         val postId = ind.resources.getIdentifier("post_wrapper", "id", pkg)
+        val tabId = ind.resources.getIdentifier("tab", "id", pkg)
+        val unreadId = ind.resources.getIdentifier("tv_msg_unread", "id", pkg)
 
         val homeRoot = (if (rootId != 0) ind.findViewById<View>(rootId) else null) as? ViewGroup
         val itemContainer = (if (containerId != 0) ind.findViewById<View>(containerId) else null) as? ViewGroup
@@ -353,7 +480,7 @@ object IdlefishTabBarCleaner {
             makeTransparent(bgView)
         }
 
-        // Hide top gradient/shadow ImageView or solid divider Views directly inside homeRoot / itemContainer
+        // Hide top gradient/shadow ImageView or solid 1px divider Views directly inside homeRoot / itemContainer
         for (parent in listOfNotNull(homeRoot, itemContainer)) {
             parent.clipChildren = false
             parent.clipToPadding = false
@@ -368,21 +495,44 @@ object IdlefishTabBarCleaner {
             }
         }
 
-        // Clear white background on each tab item container
+        // Clear white/selector/ripple backgrounds & foregrounds on every tab container and inner #tab
+        // so tapping a tab NEVER flashes a white box over the liquid-glass capsule.
         if (row != null) {
             row.clipChildren = false
             row.clipToPadding = false
             for (i in 0 until row.childCount) {
                 val tab = row.getChildAt(i) ?: continue
                 makeTransparent(tab)
+                clearClickHighlight(tab)
                 if (tab is ViewGroup) {
                     tab.clipChildren = false
                     tab.clipToPadding = false
+                    for (j in 0 until tab.childCount) {
+                        val child = tab.getChildAt(j) ?: continue
+                        if (unreadId != 0 && child.id == unreadId) continue
+                        if (child.javaClass.simpleName.contains("Unread")) continue
+                        if (child is ViewGroup) {
+                            child.clipChildren = false
+                            child.clipToPadding = false
+                            makeTransparent(child)
+                            clearClickHighlight(child)
+                        }
+                    }
+                    if (tabId != 0) {
+                        tab.findViewById<View>(tabId)?.let { inner ->
+                            makeTransparent(inner)
+                            clearClickHighlight(inner)
+                            if (inner is ViewGroup) {
+                                inner.clipChildren = false
+                                inner.clipToPadding = false
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        // Clear white backdrop inside post_wrapper while preserving the yellow publish button itself
+        // Clear white backdrop inside post_wrapper while preserving the yellow publish circle
         if (postWrapper is ViewGroup) {
             postWrapper.clipChildren = false
             postWrapper.clipToPadding = false
@@ -390,9 +540,17 @@ object IdlefishTabBarCleaner {
         }
     }
 
+    private fun clearClickHighlight(v: View) {
+        runCatching {
+            if (v.foreground != null) v.foreground = null
+            if (v.stateListAnimator != null) v.stateListAnimator = null
+        }
+    }
+
     private fun clearWrapperBackgrounds(vg: ViewGroup, depth: Int) {
         if (depth > 3) return
         makeTransparent(vg)
+        clearClickHighlight(vg)
         for (i in 0 until vg.childCount) {
             val ch = vg.getChildAt(i) ?: continue
             if (ch.javaClass == View::class.java) {

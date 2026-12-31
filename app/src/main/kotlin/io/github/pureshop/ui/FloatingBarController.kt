@@ -67,8 +67,11 @@ object FloatingBarController {
             s?.detach()
             s = Session(mode, hostBar, tabRow, sourceOverride)
             activeSession = WeakReference(s)
-        } else if (tabRow != null && s.tabRow == null) {
-            s.tabRow = tabRow
+        } else {
+            if (tabRow != null && s.tabRow == null) s.tabRow = tabRow
+            if (sourceOverride != null && s.sourceOverride !== sourceOverride) {
+                s.updateSource(sourceOverride)
+            }
         }
         s.sync()
     }
@@ -84,6 +87,14 @@ object FloatingBarController {
     fun notifySelection(hostBar: ViewGroup?) {
         val s = activeSession.get()
         if (s != null && s.hostBar === hostBar) s.syncSelection()
+    }
+
+    @JvmStatic
+    fun notifySelectedTab(hostBar: ViewGroup?, selectedView: View?) {
+        val s = activeSession.get()
+        if (s != null && s.hostBar === hostBar) {
+            s.setSelectedOverride(selectedView)
+        }
     }
 
     @JvmStatic
@@ -242,11 +253,25 @@ object FloatingBarController {
         private var glassParent: ViewGroup? = null
         private var glass: GlassBackdropView? = null
         private var gesture: FloatingTabGesture? = null
+        private var selectedOverride: WeakReference<View>? = null
         private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (applied) {
                 configureGlass()
                 syncSelection()
             }
+        }
+
+        fun updateSource(next: View?) {
+            if (next != null && !containsView(next, hostBar) && !containsView(hostBar, next)) {
+                sourceOverride = next
+                pageContainer = next
+                glass?.setSource(next)
+            }
+        }
+
+        fun setSelectedOverride(v: View?) {
+            selectedOverride = if (v != null) WeakReference(v) else null
+            syncSelection()
         }
 
         fun postSync() {
@@ -759,13 +784,19 @@ object FloatingBarController {
             val gest = gesture
             val tr = tabRow
             if (!applied || gest == null || tr == null) return
-            var sel: View? = null
-            for (i in 0 until tr.childCount) {
-                val c = tr.getChildAt(i)
-                if (c != null && c.visibility == View.VISIBLE && isTabSelectedDeep(c)) {
-                    sel = c
-                    break
+            val ov = selectedOverride?.get()
+            val sel = if (ov != null && ov.parent === tr && ov.visibility == View.VISIBLE) {
+                ov
+            } else {
+                var found: View? = null
+                for (i in 0 until tr.childCount) {
+                    val c = tr.getChildAt(i)
+                    if (c != null && c.visibility == View.VISIBLE && isTabSelectedDeep(c)) {
+                        found = c
+                        break
+                    }
                 }
+                found
             }
             gest.select(sel)
         }
@@ -813,6 +844,7 @@ object FloatingBarController {
         private fun restore() {
             if (!applied) return
             try {
+                selectedOverride = null
                 tabRow?.removeOnLayoutChangeListener(layoutListener)
                 hostBar.removeOnLayoutChangeListener(layoutListener)
                 gesture?.let {
