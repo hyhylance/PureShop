@@ -1,0 +1,3 @@
+docs/** linguist-documentation
+app/libs/** linguist-vendored
+gradle/** linguist-vendored
