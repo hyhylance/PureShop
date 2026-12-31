@@ -50,7 +50,7 @@ object EleMineCleaner {
                         val hideHome = isHomeFeedApi(api)
                             && PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)
                         if (hideMine || hideHome) {
-                            val cleaned = sanitizeMineFeeds(res, api)
+                            val cleaned = if (hideMine) sanitizeMineFeeds(res, api) else sanitizeHomeFeeds(res, api)
                             sanitizedCache[thiz] = cleaned
                             HookState.hit(if (hideMine) F_MINE else "ele_home_feed")
                             return@installMethod cleaned
@@ -68,12 +68,64 @@ object EleMineCleaner {
         lowerApi == API_MINE_FEEDS || lowerApi.startsWith(API_MINE_FEEDS)
 
     private fun isHomeFeedApi(lowerApi: String): Boolean =
-        lowerApi.contains("homepage.feed")
+        lowerApi.startsWith("mtop.alsc.eleme.homepagev")
+            || lowerApi.startsWith("mtop.alsc.eleme.collection.homepagev")
+            || lowerApi.startsWith("mtop.alsc.eleme.miniapp.homepagev")
+            || lowerApi.startsWith("mtop.alsc.waimai.native.foodchannel.collecthomepage")
+            || lowerApi.contains("homepage.feed")
             || lowerApi.contains("home.recommend")
-            || lowerApi.contains("homepage.restaurant")
             || lowerApi.contains("restaurant.list")
-            || lowerApi.contains("shop.recommend")
-            || (lowerApi.startsWith("mtop.alsc.") && lowerApi.contains("home") && lowerApi.contains("feed"))
+
+    private fun sanitizeHomeFeeds(raw: ByteArray, api: String): ByteArray {
+        runCatching {
+            val text = String(raw, StandardCharsets.UTF_8).trim()
+            if (text.startsWith("{")) {
+                val root = JSONObject(text)
+                val dataObj = root.optJSONObject("data")
+                if (dataObj != null) {
+                    val cleared = mutableListOf<String>()
+                    clearHomeFeedArraysOnly(dataObj, "data", cleared, 0)
+                    if (cleared.isNotEmpty()) {
+                        State.log("已清空淘宝闪购首页推荐流 ($api) keys=$cleared")
+                        return root.toString().toByteArray(StandardCharsets.UTF_8)
+                    }
+                }
+            }
+        }
+        return raw
+    }
+
+    private fun clearHomeFeedArraysOnly(obj: JSONObject, prefix: String, cleared: MutableList<String>, depth: Int) {
+        if (depth > 4) return
+        val keys = obj.keys().asSequence().toList()
+        for (k in keys) {
+            val kl = k.lowercase()
+            if (kl.contains("kingkong") || kl.contains("banner") || kl.contains("nav")
+                || kl.contains("tab") || kl.contains("category") || kl.contains("channel")
+                || kl.contains("icon") || kl.contains("header") || kl.contains("search")
+                || kl.contains("filter") || kl.contains("sort")
+            ) continue
+            val v = obj.opt(k)
+            val fullKey = "$prefix.$k"
+            when (v) {
+                is JSONArray -> {
+                    val isFeedKey = kl.contains("restaurant") || kl.contains("shop") || kl.contains("store")
+                        || kl.contains("feed") || kl.contains("recommend") || kl.contains("item")
+                        || kl.contains("card") || kl.contains("list") || kl.contains("data")
+                    if (isFeedKey && v.length() > 0) {
+                        runCatching {
+                            obj.put(k, JSONArray())
+                            cleared.add("$fullKey(${v.length()})")
+                        }
+                    }
+                }
+                is JSONObject -> clearHomeFeedArraysOnly(v, fullKey, cleared, depth + 1)
+                is Boolean -> if (kl.contains("hasmore") || kl.contains("hasnext")) {
+                    runCatching { obj.put(k, false) }
+                }
+            }
+        }
+    }
 
     private fun sanitizeMineFeeds(raw: ByteArray, api: String): ByteArray {
         runCatching {

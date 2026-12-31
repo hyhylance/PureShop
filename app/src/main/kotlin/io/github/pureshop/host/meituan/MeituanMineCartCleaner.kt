@@ -51,11 +51,16 @@ object MeituanMineCartCleaner {
 
     private fun hookHomeFeed(module: XposedModule, cl: ClassLoader) {
         runCatching {
-            val cls = cl.loadClass("com.sankuai.meituan.mbc.ui.nest.NestedRecyclerViewChild")
-            val om = cls.declaredMethods.firstOrNull { it.name == "onLayout" && it.returnType == Void.TYPE }
-                ?: cls.declaredMethods.firstOrNull { it.name == "onMeasure" && it.returnType == Void.TYPE }
-                ?: return
-            HookKit.installMethod(module, "mt_home_feed", "隐藏首页推荐信息流", "NestedRecyclerViewChild#${om.name}", om) { chain ->
+            val rvCls = cl.loadClass("androidx.recyclerview.widget.RecyclerView")
+            val ol = rvCls.getDeclaredMethod(
+                "onLayout",
+                Boolean::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType
+            )
+            HookKit.installMethod(module, "mt_home_feed", "隐藏首页推荐信息流", "RecyclerView#onLayout", ol) { chain ->
                 val res = chain.proceed()
                 val v = chain.thisObject as? View ?: return@installMethod res
                 val rn = if (v.id != View.NO_ID) runCatching { v.resources.getResourceEntryName(v.id).orEmpty() }.getOrDefault("") else ""
@@ -65,8 +70,32 @@ object MeituanMineCartCleaner {
                     if (v.visibility != target) {
                         v.visibility = target
                         v.alpha = if (hide) 0f else 1f
-                        if (hide) HookState.hit("mt_home_feed")
+                        if (hide) {
+                            if (v.bottom > v.top) v.bottom = v.top
+                            HookState.hit("mt_home_feed")
+                        }
                     }
+                }
+                res
+            }
+        }
+        // Directly hook View#onLayout for MSC Cart blink.b so late-rendered cold-start carts are always cleaned
+        runCatching {
+            val ol = View::class.java.getDeclaredMethod(
+                "onLayout",
+                Boolean::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType
+            )
+            HookKit.installMethod(module, F_CART, "购物车推荐视图兜底", "View#onLayout(blink)", ol) { chain ->
+                val res = chain.proceed()
+                val v = chain.thisObject as? View
+                if (v != null && v.javaClass.name == "com.meituan.msc.mmpviews.scroll.blink.b"
+                    && PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_CART_RECOMMEND, true)
+                ) {
+                    cleanCartBlinkContainer(v)
                 }
                 res
             }
@@ -103,14 +132,23 @@ object MeituanMineCartCleaner {
                         val lower = url.lowercase()
                         val isMineFeed = lower.contains("personalcenter")
                         val isCartFeed = lower.contains("gwc_feed") || lower.contains("shoppingcart")
+                        val isHomeFeed = !isMineFeed && !isCartFeed
                         val blockMine = isMineFeed && PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_MINE_RECOMMEND, true)
                         val blockCart = isCartFeed && PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_CART_RECOMMEND, true)
-                        if (blockMine || blockCart) {
+                        val blockHome = isHomeFeed && PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)
+                        if (blockMine || blockCart || blockHome) {
                             val origResp = chain.proceed()
-                            val sanitized = origResp?.let {
-                                sanitizeFeedResponse(it, if (blockMine) "我的" else "购物车", url)
+                            val label = when {
+                                blockMine -> "我的"
+                                blockCart -> "购物车"
+                                else -> "首页"
                             }
-                            HookState.hit(if (blockMine) F_MINE else F_CART)
+                            val sanitized = origResp?.let { sanitizeFeedResponse(it, label, url) }
+                            HookState.hit(when {
+                                blockMine -> F_MINE
+                                blockCart -> F_CART
+                                else -> "mt_home_feed"
+                            })
                             return@installMethod createWrappedRawResponse(
                                 cl, rawRespCls, createBody, origResp, url, sanitized ?: emptyFeedBytes
                             )
