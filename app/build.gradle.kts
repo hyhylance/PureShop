@@ -8,7 +8,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersionName = (project.findProperty("versionName") as String?)?.removePrefix("v") ?: "1.5.0"
+val appVersionName = (project.findProperty("versionName") as String?)?.removePrefix("v") ?: "2.0.0"
 val appVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
     ?: SimpleDateFormat("MMddHHmm", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("Asia/Shanghai")
