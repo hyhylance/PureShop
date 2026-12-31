@@ -7,6 +7,7 @@ import io.github.libxposed.api.XposedModule
 import io.github.pureshop.core.HomeFeedConfig
 import io.github.pureshop.core.HookKit
 import io.github.pureshop.core.HookState
+import io.github.pureshop.core.HostApp
 import io.github.pureshop.core.PrefsStore
 import io.github.pureshop.core.State
 import io.github.pureshop.ui.SettingsDialogs
@@ -20,6 +21,8 @@ object IdlefishMineHomeCleaner {
     private const val F_MINE = "fish_mine"
     private const val F_HOME_FEED = "fish_home_feed"
     private val boundSettings = WeakHashMap<View, Boolean>()
+    private val origHomeHeights = WeakHashMap<View, Int>()
+    private val hiddenTips = WeakHashMap<View, Int>()
 
     @JvmStatic
     fun install(module: XposedModule, cl: ClassLoader) {
@@ -51,27 +54,32 @@ object IdlefishMineHomeCleaner {
                     }
                     "nested_recycler_view" -> {
                         val ctx = State.appContext
-                        val hideAll = HomeFeedConfig.hideGoods(ctx)
+                        val hideAll = HomeFeedConfig.hideGoods(ctx, HostApp.IDLEFISH)
                         if (hideAll) {
-                            collapseView(vg)
+                            saveAndCollapse(vg, origHomeHeights)
                             HookState.hit(F_HOME_FEED)
                         } else {
-                            if (vg.visibility == View.GONE) {
-                                vg.visibility = View.VISIBLE
-                                vg.alpha = 1f
-                            }
-                            if (HomeFeedConfig.isEnabled(ctx) && vg.width > 0) {
+                            restoreIfSaved(vg, origHomeHeights)
+                            if (vg.width > 0) {
+                                val enabled = HomeFeedConfig.isEnabled(ctx)
                                 for (i in 0 until vg.childCount) {
                                     val ch = vg.getChildAt(i) ?: continue
-                                    if (HomeFeedConfig.shouldHideListChild(ctx, ch, vg.width)) {
-                                        collapseView(ch)
+                                    val shouldHide = enabled && HomeFeedConfig.shouldHideListChild(ctx, ch, vg.width, HostApp.IDLEFISH)
+                                    if (shouldHide) {
+                                        saveAndCollapse(ch, origHomeHeights)
                                         HookState.hit(F_HOME_FEED)
+                                    } else {
+                                        restoreIfSaved(ch, origHomeHeights)
                                     }
                                 }
                             }
                         }
-                        if (HomeFeedConfig.hidePromo(ctx)) {
+                        if (HomeFeedConfig.hidePromo(ctx, HostApp.IDLEFISH)) {
                             hidePersonalizeTip(vg.rootView)
+                        } else if (hiddenTips.isNotEmpty()) {
+                            for (tip in hiddenTips.keys.toList()) {
+                                restoreIfSaved(tip, hiddenTips)
+                            }
                         }
                     }
                 }
@@ -104,9 +112,30 @@ object IdlefishMineHomeCleaner {
         return false
     }
 
+    private fun saveAndCollapse(v: View, store: WeakHashMap<View, Int>) {
+        val lp = v.layoutParams
+        if (!store.containsKey(v) && lp != null && lp.height != 0) {
+            store[v] = lp.height
+        }
+        collapseView(v)
+    }
+
+    private fun restoreIfSaved(v: View, store: WeakHashMap<View, Int>) {
+        if (!store.containsKey(v)) return
+        val savedH = store.remove(v) ?: ViewGroup.LayoutParams.WRAP_CONTENT
+        if (v.visibility != View.VISIBLE) v.visibility = View.VISIBLE
+        if (v.alpha != 1f) v.alpha = 1f
+        v.layoutParams?.let { lp ->
+            if (lp.height != savedH) {
+                lp.height = savedH
+                v.layoutParams = lp
+            }
+        }
+    }
+
     private fun collapseView(v: View) {
         if (v.visibility != View.GONE) v.visibility = View.GONE
-        v.alpha = 0f
+        if (v.alpha != 0f) v.alpha = 0f
         if (v.bottom > v.top) v.bottom = v.top
         v.layoutParams?.let { lp ->
             if (lp.height != 0) {
@@ -122,7 +151,7 @@ object IdlefishMineHomeCleaner {
             val t = node.text?.toString().orEmpty()
             if (t.contains("推荐结果不满意") || t.contains("开启个性化")) {
                 val parent = node.parent as? View ?: node
-                collapseView(parent)
+                saveAndCollapse(parent, hiddenTips)
                 HookState.hit(F_HOME_FEED)
                 return
             }

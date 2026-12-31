@@ -108,10 +108,11 @@ object TaobaoHomeFeedCleaner {
             || biz.contains("icon") || biz.contains("navi") || biz.contains("tab")
         ) return false
         val ctx = State.appContext
-        val isLive = biz.contains("live") || biz.contains("video") || biz.contains("guang") || biz.contains("zhibo")
+        val isLive = biz.contains("live") || biz.contains("taobaolive") || biz.contains("video")
+            || biz.contains("guang") || biz.contains("zhibo")
         if (isLive) return HomeFeedConfig.hideLiveVideo(ctx)
         val isAd = biz.contains("advert") || biz.contains("sponsor") || biz.contains("tanx")
-            || biz.startsWith("ad_") || biz.endsWith("_ad")
+            || biz.contains("alimama") || biz.startsWith("ad_") || biz.endsWith("_ad")
         if (isAd) return HomeFeedConfig.hideAds(ctx)
         val isPromo = biz.contains("banner") || biz.contains("promo") || biz.contains("subsidy")
             || biz.contains("seckill") || biz.contains("miaosha") || biz.contains("juhuasuan")

@@ -8,6 +8,7 @@ import io.github.libxposed.api.XposedModule
 import io.github.pureshop.core.HomeFeedConfig
 import io.github.pureshop.core.HookKit
 import io.github.pureshop.core.HookState
+import io.github.pureshop.core.HostApp
 import io.github.pureshop.core.PrefsStore
 import io.github.pureshop.core.ReflectUtil
 import io.github.pureshop.core.State
@@ -41,6 +42,7 @@ object MeituanMineCartCleaner {
         ).toByteArray(StandardCharsets.UTF_8)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val observed = WeakHashMap<View, Boolean>()
+    private val hiddenHomeHeights = WeakHashMap<View, Int>()
 
     @JvmStatic
     fun install(module: XposedModule, cl: ClassLoader) {
@@ -67,7 +69,7 @@ object MeituanMineCartCleaner {
                 val rn = if (v.id != View.NO_ID) runCatching { v.resources.getResourceEntryName(v.id).orEmpty() }.getOrDefault("") else ""
                 if (rn == "feed_recycler") {
                     val ctx = State.appContext
-                    val hideAll = HomeFeedConfig.hideGoods(ctx)
+                    val hideAll = HomeFeedConfig.hideGoods(ctx, HostApp.MEITUAN)
                     if (hideAll) {
                         if (v.visibility != View.GONE) {
                             v.visibility = View.GONE
@@ -80,14 +82,36 @@ object MeituanMineCartCleaner {
                             v.visibility = View.VISIBLE
                             v.alpha = 1f
                         }
-                        if (HomeFeedConfig.isEnabled(ctx) && v.width > 0) {
+                        if (v.width > 0) {
+                            val enabled = HomeFeedConfig.isEnabled(ctx)
                             for (i in 0 until v.childCount) {
                                 val ch = v.getChildAt(i) ?: continue
-                                if (HomeFeedConfig.shouldHideListChild(ctx, ch, v.width) && ch.visibility != View.GONE) {
-                                    ch.visibility = View.GONE
-                                    ch.alpha = 0f
-                                    if (ch.bottom > ch.top) ch.bottom = ch.top
-                                    HookState.hit("mt_home_feed")
+                                val shouldHide = enabled && HomeFeedConfig.shouldHideListChild(ctx, ch, v.width, HostApp.MEITUAN)
+                                if (shouldHide) {
+                                    val lp = ch.layoutParams
+                                    if (!hiddenHomeHeights.containsKey(ch) && lp != null && lp.height != 0) {
+                                        hiddenHomeHeights[ch] = lp.height
+                                    }
+                                    if (ch.visibility != View.GONE || ch.alpha != 0f || (lp != null && lp.height != 0)) {
+                                        ch.visibility = View.GONE
+                                        ch.alpha = 0f
+                                        if (ch.bottom > ch.top) ch.bottom = ch.top
+                                        if (lp != null && lp.height != 0) {
+                                            lp.height = 0
+                                            ch.layoutParams = lp
+                                        }
+                                        HookState.hit("mt_home_feed")
+                                    }
+                                } else if (hiddenHomeHeights.containsKey(ch)) {
+                                    val savedH = hiddenHomeHeights.remove(ch) ?: ViewGroup.LayoutParams.WRAP_CONTENT
+                                    ch.visibility = View.VISIBLE
+                                    ch.alpha = 1f
+                                    ch.layoutParams?.let { lp ->
+                                        if (lp.height != savedH) {
+                                            lp.height = savedH
+                                            ch.layoutParams = lp
+                                        }
+                                    }
                                 }
                             }
                         }

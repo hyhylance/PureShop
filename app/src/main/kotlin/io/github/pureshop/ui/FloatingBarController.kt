@@ -256,6 +256,7 @@ object FloatingBarController {
         private var selectedOverride: WeakReference<View>? = null
         private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (applied) {
+                updateGeometry()
                 configureGlass()
                 syncSelection()
             }
@@ -378,7 +379,10 @@ object FloatingBarController {
             )
 
             tr.addOnLayoutChangeListener(layoutListener)
+            hostBar.addOnLayoutChangeListener(layoutListener)
+            parent.addOnLayoutChangeListener(layoutListener)
             applied = true
+            hostBar.post { sync() }
             State.log("淘宝底栏悬浮液态玻璃已启用")
         }
 
@@ -577,12 +581,13 @@ object FloatingBarController {
 
         private fun updateGeometry() {
             val parent = origParent
-            if (!applied || parent == null || parent.width <= 0) return
+            if (!applied || parent == null) return
             val app = State.appContext ?: ctx
             val st = FloatingBarStyle.read(app)
             gesture?.setHapticsEnabled(st.haptics)
 
             val parentW = if (parent.width > 0) parent.width else ctx.resources.displayMetrics.widthPixels
+            if (parentW <= 0) return
             val w = max(1, parentW * st.widthPct / 100)
             val h = (st.heightDp * density).roundToInt()
             val g = (st.gapDp * density).roundToInt()
@@ -641,6 +646,18 @@ object FloatingBarController {
                 if (wlp != null && wlp.height != h) {
                     wlp.height = h
                     tr.layoutParams = wlp
+                }
+            } else if (rawLp is ViewGroup.MarginLayoutParams && mode == Mode.TAOBAO) {
+                val side = max(0, (parentW - w) / 2)
+                if (rawLp.width != w || rawLp.height != h || rawLp.bottomMargin != g
+                    || rawLp.leftMargin != side || rawLp.rightMargin != side
+                ) {
+                    rawLp.width = w
+                    rawLp.height = h
+                    rawLp.bottomMargin = g
+                    rawLp.leftMargin = side
+                    rawLp.rightMargin = side
+                    hostBar.layoutParams = rawLp
                 }
             }
         }
@@ -847,6 +864,7 @@ object FloatingBarController {
                 selectedOverride = null
                 tabRow?.removeOnLayoutChangeListener(layoutListener)
                 hostBar.removeOnLayoutChangeListener(layoutListener)
+                origParent?.removeOnLayoutChangeListener(layoutListener)
                 gesture?.let {
                     it.close()
                     glassParent?.removeView(it)

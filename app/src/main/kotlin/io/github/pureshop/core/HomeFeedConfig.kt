@@ -6,16 +6,21 @@ import android.view.ViewGroup
 import android.widget.TextView
 
 /**
- * Per-type configuration and classification helpers for "隐藏首页推荐信息流".
- * Allows users to selectively hide goods waterfall, live/short-video cards,
- * ad/promoted cards, mid-page promo banners, and load-more footers.
+ * Per-host, per-type configuration and classification helpers for "隐藏首页推荐信息流".
+ *
+ * Strictly gates each toggle by whether the active host's settings dialog actually exposes it,
+ * so hidden defaults (e.g. AD on JD, LIVE on Ele/Idlefish, FOOTER on non-JD hosts) can NEVER
+ * unexpectedly hide content behind the user's back.
  */
 object HomeFeedConfig {
-    private val liveKeywords = arrayOf("直播", "直播中", "观看", "短视频", "回放", "多多视频", "逛逛", "正在直播")
+    private val liveKeywords = arrayOf(
+        "直播低价", "爆品好价", "主播精选", "直播中", "正在直播",
+        "直播", "短视频", "回放", "多多视频", "逛逛", "观看"
+    )
     private val adKeywords = arrayOf("广告", "推广", "赞助", "品牌广告", "商业推广")
     private val promoKeywords = arrayOf(
         "百亿补贴", "限时秒杀", "超级秒杀", "新年购物季", "万人团", "大牌补贴",
-        "惊喜红包", "立即使用", "推荐结果不满意", "开启个性化"
+        "惊喜红包", "立即使用", "跨晚互动", "推荐结果不满意", "开启个性化"
     )
     private val footerKeywords = arrayOf("加载中", "正在加载", "上拉加载", "没有更多", "松手加载", "继续上滑")
 
@@ -24,24 +29,42 @@ object HomeFeedConfig {
         PrefsStore.getBool(ctx, State.KEY_HIDE_HOME_FEED, false)
 
     @JvmStatic
-    fun hideGoods(ctx: Context?): Boolean =
+    fun supportsLiveVideo(host: HostApp): Boolean =
+        host == HostApp.TAOBAO || host == HostApp.JD || host == HostApp.PDD || host == HostApp.MEITUAN
+
+    @JvmStatic
+    fun supportsAds(host: HostApp): Boolean =
+        host == HostApp.TAOBAO || host == HostApp.PDD || host == HostApp.MEITUAN
+            || host == HostApp.ELE || host == HostApp.IDLEFISH
+
+    @JvmStatic
+    fun supportsPromo(host: HostApp): Boolean =
+        host == HostApp.TAOBAO || host == HostApp.JD || host == HostApp.PDD
+            || host == HostApp.ELE || host == HostApp.IDLEFISH
+
+    @JvmStatic
+    fun supportsFooterAndClamp(host: HostApp): Boolean =
+        host == HostApp.JD
+
+    @JvmStatic
+    fun hideGoods(ctx: Context?, host: HostApp = State.currentHost): Boolean =
         isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)
 
     @JvmStatic
-    fun hideLiveVideo(ctx: Context?): Boolean =
-        isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_LIVE, true)
+    fun hideLiveVideo(ctx: Context?, host: HostApp = State.currentHost): Boolean =
+        supportsLiveVideo(host) && isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_LIVE, true)
 
     @JvmStatic
-    fun hideAds(ctx: Context?): Boolean =
-        isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)
+    fun hideAds(ctx: Context?, host: HostApp = State.currentHost): Boolean =
+        supportsAds(host) && isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)
 
     @JvmStatic
-    fun hidePromo(ctx: Context?): Boolean =
-        isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)
+    fun hidePromo(ctx: Context?, host: HostApp = State.currentHost): Boolean =
+        supportsPromo(host) && isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)
 
     @JvmStatic
-    fun hideFooterAndClamp(ctx: Context?): Boolean =
-        isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_FOOTER, true)
+    fun hideFooterAndClamp(ctx: Context?, host: HostApp = State.currentHost): Boolean =
+        supportsFooterAndClamp(host) && isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_FOOTER, true)
 
     @JvmStatic
     fun summary(ctx: Context?, host: HostApp): String {
@@ -89,13 +112,24 @@ object HomeFeedConfig {
 
     @JvmStatic
     fun isFooterView(v: View): Boolean {
+        val fullName = v.javaClass.name
         val cn = v.javaClass.simpleName
-        if (cn.contains("Footer", ignoreCase = true) || cn.contains("LoadMore", ignoreCase = true)
-            || cn.contains("Loading", ignoreCase = true)
+        // NEVER treat pull-to-refresh headers (like JDHomeLoadingView / JDLoadingLayout) as footers!
+        if (fullName.contains("pullrefresh", ignoreCase = true)
+            || fullName.contains("pulltorefresh", ignoreCase = true)
+            || cn.contains("Header", ignoreCase = true)
+            || cn == "JDHomeLoadingView"
+            || cn == "JDLoadingLayout"
+            || v.top < 0
         ) {
+            return false
+        }
+        // Footers must be reasonably compact; never hide a full-screen wrapper
+        if (v.height > 460 || containsNestedScrollContainer(v, 0, v.width, v.height)) return false
+        if (cn.contains("Footer", ignoreCase = true) || cn.contains("LoadMore", ignoreCase = true)) {
             return true
         }
-        return containsAnyText(v, footerKeywords, 0, 20)
+        return containsAnyText(v, footerKeywords, 0, 16)
     }
 
     @JvmStatic
@@ -113,7 +147,7 @@ object HomeFeedConfig {
         if (cn.contains("Advert", ignoreCase = true) || cn.contains("AdCard", ignoreCase = true)) {
             return true
         }
-        return containsAnyText(v, adKeywords, 0, 16)
+        return containsAnyText(v, adKeywords, 0, 12)
     }
 
     @JvmStatic
@@ -121,29 +155,54 @@ object HomeFeedConfig {
         containsAnyText(v, promoKeywords, 0, 32)
 
     @JvmStatic
-    fun shouldHideListChild(ctx: Context?, child: View, parentWidth: Int): Boolean {
-        if (!isEnabled(ctx)) return false
-        if (hideFooterAndClamp(ctx) && isFooterView(child)) return true
+    fun shouldHideListChild(
+        ctx: Context?,
+        child: View,
+        parentWidth: Int,
+        host: HostApp = State.currentHost
+    ): Boolean {
+        if (!isEnabled(ctx) || parentWidth <= 0) return false
+        if (hideFooterAndClamp(ctx, host) && isFooterView(child)) return true
+        // Never hide wrapper containers holding nested scrollable feeds / pagers
+        if (containsNestedScrollContainer(child, 0, child.width, child.height)) return false
+
         val w = child.width
         val h = child.height
-        val isWaterfall = parentWidth > 0 && w > parentWidth * 0.32f && w < parentWidth * 0.58f && h > 150
-        val isFullWidthBanner = parentWidth > 0 && w >= parentWidth * 0.72f && h > 110
+        val isWaterfall = w > parentWidth * 0.32f && w < parentWidth * 0.58f && h in 150..(parentWidth * 1.15f).toInt()
+        val isFullWidthBanner = w >= parentWidth * 0.72f && h in 110..(parentWidth * 0.65f).toInt()
         if (isWaterfall) {
-            if (hideAds(ctx) && isAdCard(child)) return true
-            if (hideLiveVideo(ctx) && isLiveVideoCard(child)) return true
-            if (hideGoods(ctx)) return true
+            if (hideAds(ctx, host) && isAdCard(child)) return true
+            if (hideLiveVideo(ctx, host) && isLiveVideoCard(child)) return true
+            if (hideGoods(ctx, host)) return true
             return false
         }
         if (isFullWidthBanner) {
-            if (hideAds(ctx) && isAdCard(child)) return true
-            if (hideLiveVideo(ctx) && isLiveVideoCard(child)) return true
-            if (hidePromo(ctx) && isPromoBannerCard(child)) return true
+            if (hideAds(ctx, host) && isAdCard(child)) return true
+            if (hideLiveVideo(ctx, host) && isLiveVideoCard(child)) return true
+            if (hidePromo(ctx, host) && isPromoBannerCard(child)) return true
+        }
+        return false
+    }
+
+    private fun containsNestedScrollContainer(v: View, depth: Int, rootW: Int, rootH: Int): Boolean {
+        if (depth > 3 || rootW <= 0 || rootH <= 0) return false
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                val ch = v.getChildAt(i) ?: continue
+                val cn = ch.javaClass.simpleName
+                val isScrollable = cn.contains("RecyclerView") || cn.contains("ViewPager")
+                    || cn.contains("NestedScrollView") || cn.contains("ProductListView")
+                if (isScrollable && ch.width >= rootW * 0.75f && ch.height >= rootH * 0.45f) {
+                    return true
+                }
+                if (containsNestedScrollContainer(ch, depth + 1, rootW, rootH)) return true
+            }
         }
         return false
     }
 
     private fun containsAnyText(v: View, keywords: Array<String>, depth: Int, maxLen: Int): Boolean {
-        if (depth > 5) return false
+        if (depth > 7) return false
         val cd = v.contentDescription?.toString()?.trim().orEmpty()
         if (cd.isNotEmpty() && cd.length <= maxLen * 3 && keywords.any { cd.contains(it) }) {
             return true
