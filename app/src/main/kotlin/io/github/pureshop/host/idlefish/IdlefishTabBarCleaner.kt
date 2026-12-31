@@ -226,26 +226,71 @@ object IdlefishTabBarCleaner {
             }
         }
         if (postWrapper != null && postWrapper.height > 0) {
+            val indLoc = IntArray(2)
+            ind.getLocationInWindow(indLoc)
+            val iconBounds = findLargestLeafBounds(postWrapper, indLoc[1])
+            val visualH = if (iconBounds != null && iconBounds.second > iconBounds.first) {
+                (iconBounds.second - iconBounds.first) / postWrapper.scaleY.coerceAtLeast(0.1f)
+            } else {
+                postWrapper.height.toFloat()
+            }
             // Scale the oversized yellow「卖闲置」circle down so it sits harmoniously inside the glass
             // capsule (matching the visual weight of the other tabs and never poking outside the rim).
-            val targetSize = barH * 0.74f
-            val desiredScale = (targetSize / postWrapper.height).coerceIn(0.56f, 0.82f)
+            val targetSize = barH * 0.68f
+            val desiredScale = (targetSize / visualH).coerceIn(0.50f, 0.80f)
             postWrapper.pivotX = postWrapper.width / 2f
             postWrapper.pivotY = postWrapper.height / 2f
             postWrapper.scaleX = desiredScale
             postWrapper.scaleY = desiredScale
 
-            val indLoc = IntArray(2)
-            val postLoc = IntArray(2)
-            ind.getLocationInWindow(indLoc)
-            postWrapper.getLocationInWindow(postLoc)
-            val scaledH = postWrapper.height * desiredScale
-            val curCenterY = (postLoc[1] - indLoc[1]) + scaledH / 2f
+            // Re-measure actual rendered yellow circle bounds after scaling to center it dead-on barH / 2
+            val afterBounds = findLargestLeafBounds(postWrapper, indLoc[1])
+            val curCenterY = if (afterBounds != null) {
+                (afterBounds.first + afterBounds.second) / 2f
+            } else {
+                val postLoc = IntArray(2)
+                postWrapper.getLocationInWindow(postLoc)
+                (postLoc[1] - indLoc[1]) + (postWrapper.height * desiredScale) / 2f
+            }
             val delta = (barH / 2f) - curCenterY
             if (kotlin.math.abs(delta) > 1f) {
-                postWrapper.translationY = (postWrapper.translationY + delta).coerceIn(-barH * 0.6f, barH * 0.6f)
+                postWrapper.translationY = (postWrapper.translationY + delta).coerceIn(-barH * 0.8f, barH * 0.8f)
             }
         }
+    }
+
+    private fun findLargestLeafBounds(v: View, indTopWin: Int): Pair<Float, Float>? {
+        var bestArea = 0
+        var bestRange: Pair<Float, Float>? = null
+        val tmp = IntArray(2)
+        fun walk(node: View) {
+            if (node.visibility != View.VISIBLE || node.width <= 0 || node.height <= 0) return
+            if (node is ViewGroup) {
+                for (i in 0 until node.childCount) walk(node.getChildAt(i))
+            } else {
+                val area = node.width * node.height
+                if (area > bestArea) {
+                    bestArea = area
+                    node.getLocationInWindow(tmp)
+                    val top = (tmp[1] - indTopWin).toFloat()
+                    val scaleY = effectiveScaleY(node)
+                    bestRange = top to (top + node.height * scaleY)
+                }
+            }
+        }
+        walk(v)
+        return bestRange
+    }
+
+    private fun effectiveScaleY(v: View): Float {
+        var s = v.scaleY
+        var p = v.parent
+        var depth = 0
+        while (p is View && depth++ < 6) {
+            s *= p.scaleY
+            p = p.parent
+        }
+        return s
     }
 
     private fun collectVisualYBounds(v: View, indTopWin: Int, tmpLoc: IntArray, onRange: (Int, Int) -> Unit) {
