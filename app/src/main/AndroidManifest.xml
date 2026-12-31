@@ -27,5 +27,10 @@
             android:name="xposedscope"
             android:resource="@array/xposedscope" />
 
+        <provider
+            android:name="io.github.libxposed.service.XposedProvider"
+            android:authorities="${applicationId}.XposedService"
+            android:exported="true" />
+
     </application>
 </manifest>

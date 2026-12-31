@@ -93,6 +93,6 @@ android {
 }
 
 dependencies {
-    compileOnly(files("libs/api.aar"))
-    implementation(files("libs/service.aar"))
+    compileOnly(files("libs/libxposed-api-102.jar"))
+    implementation(files("libs/libxposed-service-102.jar"))
 }
