@@ -6,7 +6,8 @@
 
 **轻量、纯净的多购物平台 LSPosed 净化与液态玻璃增强模块**
 
-[![Version](https://img.shields.io/badge/Version-1.4.1-2563EB?style=flat-square)](https://github.com/hyhylance/PureShop)
+[![Version](https://img.shields.io/badge/Version-1.5.0-2563EB?style=flat-square)](https://github.com/hyhylance/PureShop/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/hyhylance/PureShop/release.yml?style=flat-square&label=CI%20Build)](https://github.com/hyhylance/PureShop/actions)
 [![API](https://img.shields.io/badge/libxposed-API%20102-0EA5E9?style=flat-square)](https://github.com/libxposed/api)
 [![Hot Reload](https://img.shields.io/badge/Hot%20Reload-Supported-10B981?style=flat-square)](#特性亮点)
 [![Apps](https://img.shields.io/badge/Supported%20Apps-5-6366F1?style=flat-square)](#支持平台与功能概览)
@@ -106,15 +107,18 @@
 
 ---
 
-## 本地构建
+## 构建与自动发布
 
-环境要求：JDK 17+、Python 3.8+
+本项目采用标准 **Android Gradle (Kotlin DSL)** 工程，并配置了 **GitHub Actions** 自动编译与 Release 发布：
 
-```bash
-python3 tools/build.py
-```
-
-构建完成后，已签名的安装包将输出至 `build/PureShop.apk`。
+- **本地构建**（需 JDK 17+ 与 Android SDK）：
+  ```bash
+  gradle :app:assembleRelease
+  ```
+- **GitHub Actions 自动发布**：
+  - 每次推送到 `main` 分支自动编译并上传 APK 产物；
+  - 推送版本标签（如 `git tag v1.5.0 && git push origin v1.5.0`）自动编译 Release APK 并发布至 GitHub Releases；
+  - 可选在仓库 `Settings → Secrets → Actions` 中配置 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` 使用自定义签名证书。
 
 ---
 

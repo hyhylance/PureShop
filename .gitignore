@@ -1,5 +1,9 @@
 .tools/
+.gradle/
+.idea/
+local.properties
 build/
+app/build/
 tools/local.jks
 *.apk
 *.idsig

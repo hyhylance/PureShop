@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PureShop</string>
+    <string name="xposed_description">多购物平台净化与液态玻璃增强模块，支持淘宝 / 京东 / 拼多多 / 美团 / 淘宝闪购 (libxposed API 102，支持热重载)</string>
+</resources>

@@ -1,0 +1,10 @@
+id=io.github.pureshop
+name=PureShop
+version=1.5.0
+versionCode=150
+author=hyhylance
+description=多购物平台净化与液态玻璃增强模块，支持淘宝 / 京东 / 拼多多 / 美团 / 淘宝闪购 (libxposed API 102，支持热重载)
+minApiVersion=102
+targetApiVersion=102
+staticScope=true
+autoHotReload=true
