@@ -6,14 +6,14 @@
 
 **轻量、纯净的多购物平台 LSPosed 净化与液态玻璃增强模块**
 
-[![Version](https://img.shields.io/badge/Version-2.0.0-2563EB?style=flat-square)](https://github.com/hyhylance/PureShop/releases)
+[![Version](https://img.shields.io/badge/Version-2.1.0-2563EB?style=flat-square)](https://github.com/hyhylance/PureShop/releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/hyhylance/PureShop/release.yml?style=flat-square&label=CI%20Build)](https://github.com/hyhylance/PureShop/actions)
 [![API](https://img.shields.io/badge/libxposed-API%20102-0EA5E9?style=flat-square)](https://github.com/libxposed/api)
 [![Hot Reload](https://img.shields.io/badge/Hot%20Reload-Supported-10B981?style=flat-square)](#特性亮点)
-[![Apps](https://img.shields.io/badge/Supported%20Apps-5-6366F1?style=flat-square)](#支持平台与功能概览)
+[![Apps](https://img.shields.io/badge/Supported%20Apps-6-6366F1?style=flat-square)](#支持平台与功能概览)
 [![License](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=flat-square)](LICENSE)
 
-支持 **淘宝 · 京东 · 拼多多 · 美团 · 淘宝闪购** 一站式净化与底栏液态玻璃美化
+支持 **淘宝 · 京东 · 拼多多 · 美团 · 淘宝闪购 · 闲鱼** 一站式净化与底栏液态玻璃美化
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ## 特性亮点
 
-- **五大主流购物平台一站式支持**：单一模块同时适配淘宝、京东、拼多多、美团、淘宝闪购，各平台配置完全独立、互不干扰，且自动跳过推送等辅助子进程。
+- **六大主流购物平台一站式支持**：单一模块同时适配淘宝、京东、拼多多、美团、淘宝闪购、闲鱼，各平台配置完全独立、互不干扰，全平台支持隐藏首页推荐信息流。
 - **Android 13+ 液态玻璃悬浮底栏**：内置 AGSL 实时折射液态玻璃底栏，支持悬浮间距/圆角/折射参数调节、实时预览、滑动切换触感反馈，以及低版本半透明磨砂平滑降级。
 - **现代化双层卡片设置面板**：跟随系统 / 浅色 / 深色主题自适应，支持 Android 12+ 弹窗毛玻璃模糊背景、高光边框与自定义液态玻璃悬浮球入口。
 - **现代 libxposed API 102 与热重载**：原生支持免重启热重载与内置挂载健康度诊断，模块更新后无需重启手机即可生效。
@@ -89,6 +89,18 @@
 | 首页返回不刷新 | 淘宝闪购原生返回首页不会自动刷新，设置页标注「已默认支持」 | 默认支持 |
 | 底栏定制与液态玻璃 | 支持隐藏「AI点外卖」等标签（同步屏蔽防误触）、隐藏角标气泡，支持液态玻璃悬浮底栏 | 可选 |
 
+### 6. 闲鱼（实测版本 `7.29.80`）
+
+| 功能项 | 功能说明 | 默认状态 |
+| --- | --- | --- |
+| 跳过开屏 / 弹窗 / 取消下拉刷新 | 拦截启动开屏广告，可选屏蔽活动弹窗与禁用首页下拉刷新 | 开 / 关 / 关 |
+| 隐藏我的-猜你喜欢 | 隐藏「我的」页面底部的「猜你喜欢」标题与商品推荐瀑布流（长按右上角「设置」打开面板） | 开 |
+| 隐藏首页推荐信息流 | 隐藏首页底部的推荐商品瀑布流，保留顶部搜索栏与快捷入口（全平台通用开关） | 关 |
+| 首页返回确认弹窗 | 仅在首页根界面按返回时弹出「刷新 / 取消」，再次返回退出闲鱼 | 开 |
+| 底栏定制与液态玻璃 | 动态隐藏底栏冗余标签与角标，支持液态玻璃悬浮底栏 | 可选 |
+
+> 全平台（淘宝 / 京东 / 拼多多 / 美团 / 淘宝闪购 / 闲鱼）均已新增通用的 **「隐藏首页推荐信息流」** 开关（默认关闭，可在各应用模块设置中按需开启）。
+
 ---
 
 ## 安装与使用
@@ -100,6 +112,7 @@
    - 拼多多（`com.xunmeng.pinduoduo`）
    - 美团（`com.sankuai.meituan`）
    - 淘宝闪购（`me.ele`）
+   - 闲鱼（`com.taobao.idlefish`）
 3. 重启对应的购物应用即可生效。
 4. **打开模块设置面板**：
    - 点击屏幕边缘的 **液态玻璃悬浮球**；

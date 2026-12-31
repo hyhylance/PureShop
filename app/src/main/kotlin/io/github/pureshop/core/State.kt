@@ -35,6 +35,7 @@ object State {
     const val KEY_HIDE_TAB_BADGE = "hide_tab_badge"
     const val KEY_HIDDEN_TABS = "hidden_tabs"
     const val KEY_DISABLE_PULL_REFRESH = "disable_pull_refresh"
+    const val KEY_HIDE_HOME_FEED = "hide_home_feed"
 
     // Taobao-specific switches
     const val KEY_BLOCK_TRACK = "block_track"
@@ -64,6 +65,9 @@ object State {
 
     // Taobao Flash (me.ele)-specific switches
     const val KEY_HIDE_ELE_MINE_RECOMMEND = "ele_hide_mine_recommend"
+
+    // Idlefish-specific switches
+    const val KEY_HIDE_FISH_MINE_GUESS = "fish_hide_mine_guess"
 
     // UI & debug switches
     const val KEY_FLOAT_ENABLED = "float_enabled"

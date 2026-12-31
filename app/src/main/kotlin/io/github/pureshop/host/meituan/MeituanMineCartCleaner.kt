@@ -46,6 +46,31 @@ object MeituanMineCartCleaner {
         hookTabFragment(module, cl, CLS_MINE, F_MINE, "我的推荐隐藏", true)
         hookTabFragment(module, cl, CLS_CART, F_CART, "购物车推荐隐藏", false)
         hookRetrofitFeeds(module, cl)
+        hookHomeFeed(module, cl)
+    }
+
+    private fun hookHomeFeed(module: XposedModule, cl: ClassLoader) {
+        runCatching {
+            val cls = cl.loadClass("com.sankuai.meituan.mbc.ui.nest.NestedRecyclerViewChild")
+            val om = cls.declaredMethods.firstOrNull { it.name == "onLayout" && it.returnType == Void.TYPE }
+                ?: cls.declaredMethods.firstOrNull { it.name == "onMeasure" && it.returnType == Void.TYPE }
+                ?: return
+            HookKit.installMethod(module, "mt_home_feed", "隐藏首页推荐信息流", "NestedRecyclerViewChild#${om.name}", om) { chain ->
+                val res = chain.proceed()
+                val v = chain.thisObject as? View ?: return@installMethod res
+                val rn = if (v.id != View.NO_ID) runCatching { v.resources.getResourceEntryName(v.id).orEmpty() }.getOrDefault("") else ""
+                if (rn == "feed_recycler") {
+                    val hide = PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)
+                    val target = if (hide) View.GONE else View.VISIBLE
+                    if (v.visibility != target) {
+                        v.visibility = target
+                        v.alpha = if (hide) 0f else 1f
+                        if (hide) HookState.hit("mt_home_feed")
+                    }
+                }
+                res
+            }
+        }
     }
 
     private fun hookRetrofitFeeds(module: XposedModule, cl: ClassLoader) {

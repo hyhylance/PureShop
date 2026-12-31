@@ -7,6 +7,7 @@
         <package android:name="com.xunmeng.pinduoduo" />
         <package android:name="com.sankuai.meituan" />
         <package android:name="me.ele" />
+        <package android:name="com.taobao.idlefish" />
     </queries>
 
     <application

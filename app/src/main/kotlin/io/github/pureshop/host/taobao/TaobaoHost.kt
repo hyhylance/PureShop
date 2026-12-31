@@ -23,6 +23,7 @@ object TaobaoHost {
         PopLayerGuard.install(module, cl)
         TabBarCleaner.install(module, cl)
         MyTaobaoCleaner.install(module, cl)
+        TaobaoHomeFeedCleaner.install(module, cl)
         HomeBackGuard.install(module, cl)
         MtopSpyHook.installAll(module, cl)
     }

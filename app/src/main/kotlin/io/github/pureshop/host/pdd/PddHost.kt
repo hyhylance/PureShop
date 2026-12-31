@@ -22,6 +22,7 @@ object PddHost {
         PddPurifier.install(module, cl)
         PddTabBarCleaner.install(module, cl)
         PddPersonalCleaner.install(module, cl)
+        PddHomeFeedCleaner.install(module, cl)
         PddChatCleaner.install(module, cl)
         PddHomeBackGuard.install(module, cl)
     }

@@ -44,13 +44,17 @@ object EleMineCleaner {
                 if (thiz != null && res is ByteArray) {
                     sanitizedCache[thiz]?.let { return@installMethod it }
                     val api = (ReflectUtil.callNoArg(thiz, "getApi") as? String)?.lowercase()
-                    if (api != null && isMineFeedApi(api)
-                        && PrefsStore.getBool(State.appContext, State.KEY_HIDE_ELE_MINE_RECOMMEND, true)
-                    ) {
-                        val cleaned = sanitizeMineFeeds(res, api)
-                        sanitizedCache[thiz] = cleaned
-                        HookState.hit(F_MINE)
-                        return@installMethod cleaned
+                    if (api != null) {
+                        val hideMine = isMineFeedApi(api)
+                            && PrefsStore.getBool(State.appContext, State.KEY_HIDE_ELE_MINE_RECOMMEND, true)
+                        val hideHome = isHomeFeedApi(api)
+                            && PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)
+                        if (hideMine || hideHome) {
+                            val cleaned = sanitizeMineFeeds(res, api)
+                            sanitizedCache[thiz] = cleaned
+                            HookState.hit(if (hideMine) F_MINE else "ele_home_feed")
+                            return@installMethod cleaned
+                        }
                     }
                 }
                 res
@@ -62,6 +66,14 @@ object EleMineCleaner {
 
     private fun isMineFeedApi(lowerApi: String): Boolean =
         lowerApi == API_MINE_FEEDS || lowerApi.startsWith(API_MINE_FEEDS)
+
+    private fun isHomeFeedApi(lowerApi: String): Boolean =
+        lowerApi.contains("homepage.feed")
+            || lowerApi.contains("home.recommend")
+            || lowerApi.contains("homepage.restaurant")
+            || lowerApi.contains("restaurant.list")
+            || lowerApi.contains("shop.recommend")
+            || (lowerApi.startsWith("mtop.alsc.") && lowerApi.contains("home") && lowerApi.contains("feed"))
 
     private fun sanitizeMineFeeds(raw: ByteArray, api: String): ByteArray {
         runCatching {

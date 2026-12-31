@@ -22,6 +22,7 @@ object JdHost {
         JdPurifier.install(module, cl)
         JdTabBarCleaner.install(module, cl)
         JdMineCleaner.install(module, cl)
+        JdHomeFeedCleaner.install(module, cl)
         JdMessageCleaner.install(module, cl)
         JdHomeBackGuard.install(module, cl)
         JdCartRefreshGuard.install(module, cl)

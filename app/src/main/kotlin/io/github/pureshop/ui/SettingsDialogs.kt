@@ -391,8 +391,48 @@ object SettingsDialogs {
                         ) { v -> PrefsStore.putBool(app, State.KEY_FLOATING_BAR_ENABLED, v) }.row
                     )
                 }
+                HostApp.IDLEFISH -> {
+                    root.addView(
+                        SettingsWidgets.switchRow(
+                            act, pad,
+                            "隐藏我的-猜你喜欢", "隐藏「我的」页面底部猜你喜欢推荐流（长按右上角「设置」打开面板）",
+                            true, PrefsStore.getBool(app, State.KEY_HIDE_FISH_MINE_GUESS, true), true,
+                            null, null, null, null, null
+                        ) { v -> PrefsStore.putBool(app, State.KEY_HIDE_FISH_MINE_GUESS, v) }.row
+                    )
+
+                    root.addView(
+                        SettingsWidgets.switchRow(
+                            act, pad,
+                            "首页返回刷新确认", "在首页按返回弹「刷新 / 取消」，再次返回退出闲鱼",
+                            true, PrefsStore.getBool(app, State.KEY_HOME_BACK_DIALOG, true), true,
+                            null, null, null, null, null
+                        ) { v -> PrefsStore.putBool(app, State.KEY_HOME_BACK_DIALOG, v) }.row
+                    )
+
+                    val fbOnFish = PrefsStore.getBool(app, State.KEY_FLOATING_BAR_ENABLED, false)
+                    root.addView(
+                        SettingsWidgets.switchRow(
+                            act, pad,
+                            "底栏定制与液态玻璃", fbDesc,
+                            true, fbOnFish, true,
+                            UiStyle.ActionIcon.SETTINGS, { showBottomBarDialog(act, app) },
+                            null, null, null
+                        ) { v -> PrefsStore.putBool(app, State.KEY_FLOATING_BAR_ENABLED, v) }.row
+                    )
+                }
                 HostApp.UNKNOWN -> Unit
             }
+
+            // Common hide home recommendation feed toggle (all apps)
+            root.addView(
+                SettingsWidgets.switchRow(
+                    act, pad,
+                    "隐藏首页推荐信息流", "隐藏首页底部的商品/内容推荐瀑布流，保留顶部搜索与快捷入口",
+                    true, PrefsStore.getBool(app, State.KEY_HIDE_HOME_FEED, false), true,
+                    null, null, null, null, null
+                ) { v -> PrefsStore.putBool(app, State.KEY_HIDE_HOME_FEED, v) }.row
+            )
 
             // Common pull-to-refresh toggle (all apps)
             root.addView(
@@ -602,7 +642,7 @@ object SettingsDialogs {
             val verExtra = if (host == HostApp.TAOBAO) {
                 if (unlocked) " · 高级诊断已解锁" else "（连点 5 次解锁抓包诊断）"
             } else {
-                " · 支持淘宝 / 京东 / 拼多多 / 美团 / 淘宝闪购"
+                " · 支持淘宝 / 京东 / 拼多多 / 美团 / 淘宝闪购 / 闲鱼"
             }
             val verSummary = String.format(
                 Locale.CHINA,

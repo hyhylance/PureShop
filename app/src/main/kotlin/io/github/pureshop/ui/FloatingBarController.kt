@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  *   ALIGN_PARENT_BOTTOM | CENTER_HORIZONTAL, clears tab backgrounds & 1px divider, extends page)
  */
 object FloatingBarController {
-    enum class Mode { TAOBAO, JD, PDD, MEITUAN, ELE }
+    enum class Mode { TAOBAO, JD, PDD, MEITUAN, ELE, IDLEFISH }
 
     private const val TAG_GLASS = "pureshop_bar_glass"
     private const val TAG_GESTURE = "pureshop_bar_gesture"
@@ -299,6 +299,7 @@ object FloatingBarController {
                 Mode.PDD -> applyPdd()
                 Mode.MEITUAN -> applyGenericFrame(false, "美团")
                 Mode.ELE -> applyGenericFrame(true, "淘宝闪购")
+                Mode.IDLEFISH -> applyGenericFrame(false, "闲鱼")
             }
         }
 
@@ -670,7 +671,7 @@ object FloatingBarController {
                     glLp.setMargins(m, m, m, m)
                     gl.layoutParams = glLp
                 }
-            } else if ((mode == Mode.JD || mode == Mode.MEITUAN || mode == Mode.ELE)
+            } else if ((mode == Mode.JD || mode == Mode.MEITUAN || mode == Mode.ELE || mode == Mode.IDLEFISH)
                 && glLp is FrameLayout.LayoutParams
             ) {
                 val m = -gl.getHalo()

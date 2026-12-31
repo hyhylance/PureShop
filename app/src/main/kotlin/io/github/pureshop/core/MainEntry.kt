@@ -6,6 +6,7 @@ import android.content.Context
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
 import io.github.pureshop.host.ele.EleHost
+import io.github.pureshop.host.idlefish.IdlefishHost
 import io.github.pureshop.host.jd.JdHost
 import io.github.pureshop.host.meituan.MeituanHost
 import io.github.pureshop.host.pdd.PddHost
@@ -87,6 +88,7 @@ class MainEntry : XposedModule() {
             HostApp.PDD -> PddHost.install(this, cl)
             HostApp.MEITUAN -> MeituanHost.install(this, cl)
             HostApp.ELE -> EleHost.install(this, cl)
+            HostApp.IDLEFISH -> IdlefishHost.install(this, cl)
             HostApp.UNKNOWN -> Unit
         }
         val broken = HookState.brokenSummary()
@@ -161,6 +163,7 @@ class MainEntry : XposedModule() {
             HostApp.MEITUAN -> cls == "com.meituan.android.pt.homepage.activity.MainActivity"
             HostApp.ELE -> cls == "me.ele.application.ui.Launcher.LauncherActivity"
                 || cls == "me.ele.Launcher"
+            HostApp.IDLEFISH -> cls == "com.taobao.idlefish.maincontainer.activity.MainActivity"
             else -> false
         }
 
