@@ -1,6 +1,8 @@
 package io.github.pureshop.host.idlefish
 
 import android.annotation.SuppressLint
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -11,6 +13,7 @@ import io.github.pureshop.core.HookState
 import io.github.pureshop.core.PrefsStore
 import io.github.pureshop.core.State
 import io.github.pureshop.ui.FloatingBarController
+import java.util.WeakHashMap
 
 /**
  * Idlefish bottom tab bar cleaner (MainNavigateTabIndicator + indicator_itmes + post_wrapper).
@@ -21,6 +24,7 @@ object IdlefishTabBarCleaner {
     private const val CLS_IND = "com.taobao.idlefish.maincontainer.MainNavigateTabIndicator"
     private val protectedTabs = setOf("闲鱼", "我的")
     private val discovered = LinkedHashSet<String>()
+    private val watchedIndicators = WeakHashMap<ViewGroup, Boolean>()
 
     @JvmStatic
     fun install(module: XposedModule, cl: ClassLoader) {
@@ -81,20 +85,20 @@ object IdlefishTabBarCleaner {
             }
         }
 
-        val glassOn = PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)
-        if (glassOn) {
-            bgView?.visibility = View.INVISIBLE
-            bgView?.alpha = 0f
-            // Hide top gradient/shadow ImageView above indicator_item_container
-            if (homeRoot != null) {
-                for (i in 0 until homeRoot.childCount) {
-                    val c = homeRoot.getChildAt(i)
-                    if (c is ImageView) {
-                        c.visibility = View.INVISIBLE
-                        c.alpha = 0f
-                    }
+        if (!watchedIndicators.containsKey(ind)) {
+            watchedIndicators[ind] = true
+            ind.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
+                    clearWhiteChrome(v as ViewGroup)
                 }
             }
+        }
+
+        val glassOn = PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)
+        if (glassOn) {
+            clearWhiteChrome(ind)
+            bgView?.visibility = View.GONE
+            bgView?.alpha = 0f
             // Shift itemContainer up so tabs sit vertically centered inside the floating glass bar
             if (itemContainer != null && itemContainer.top > 0) {
                 val shiftY = -(itemContainer.top - ((ind.height - itemContainer.height) / 2f)).coerceAtLeast(0f)
@@ -123,8 +127,103 @@ object IdlefishTabBarCleaner {
         if (PrefsStore.getBool(State.appContext, State.KEY_HIDE_TAB_BADGE, false)) {
             hideBadges(row)
         }
-        FloatingBarController.attachOrUpdate(FloatingBarController.Mode.IDLEFISH, ind, row, bgView)
+        // Pass null as sourceOverride so FloatingBarController samples the page sibling behind the bar
+        // instead of sampling indicator_bg (which is a child of ind).
+        FloatingBarController.attachOrUpdate(FloatingBarController.Mode.IDLEFISH, ind, row, null)
         FloatingBarController.notifySelection(ind)
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private fun clearWhiteChrome(ind: ViewGroup) {
+        val pkg = ind.context.packageName
+        val bgId = ind.resources.getIdentifier("indicator_bg", "id", pkg)
+        val containerId = ind.resources.getIdentifier("indicator_item_container", "id", pkg)
+        val rootId = ind.resources.getIdentifier("home_indicator_root", "id", pkg)
+        val rowId = ind.resources.getIdentifier("indicator_itmes", "id", pkg)
+        val postId = ind.resources.getIdentifier("post_wrapper", "id", pkg)
+
+        val homeRoot = (if (rootId != 0) ind.findViewById<View>(rootId) else null) as? ViewGroup
+        val itemContainer = (if (containerId != 0) ind.findViewById<View>(containerId) else null) as? ViewGroup
+        val row = (if (rowId != 0) ind.findViewById<View>(rowId) else null) as? ViewGroup
+        val bgView = if (bgId != 0) ind.findViewById<View>(bgId) else null
+        val postWrapper = if (postId != 0) ind.findViewById<View>(postId) else null
+
+        makeTransparent(ind)
+        makeTransparent(homeRoot)
+        makeTransparent(itemContainer)
+        makeTransparent(row)
+        makeTransparent(postWrapper)
+
+        if (bgView != null) {
+            bgView.visibility = View.GONE
+            bgView.alpha = 0f
+            makeTransparent(bgView)
+        }
+
+        // Hide top gradient/shadow ImageView or solid divider Views directly inside homeRoot / itemContainer
+        for (parent in listOfNotNull(homeRoot, itemContainer)) {
+            parent.clipChildren = false
+            parent.clipToPadding = false
+            for (i in 0 until parent.childCount) {
+                val c = parent.getChildAt(i) ?: continue
+                if (c === itemContainer || c === row || c === postWrapper) continue
+                if (c is ImageView || c.javaClass == View::class.java) {
+                    c.visibility = View.GONE
+                    c.alpha = 0f
+                    makeTransparent(c)
+                }
+            }
+        }
+
+        // Clear white background on each tab item container
+        if (row != null) {
+            row.clipChildren = false
+            row.clipToPadding = false
+            for (i in 0 until row.childCount) {
+                val tab = row.getChildAt(i) ?: continue
+                makeTransparent(tab)
+                if (tab is ViewGroup) {
+                    tab.clipChildren = false
+                    tab.clipToPadding = false
+                }
+            }
+        }
+
+        // Clear white backdrop inside post_wrapper while preserving the yellow publish button itself
+        if (postWrapper is ViewGroup) {
+            postWrapper.clipChildren = false
+            postWrapper.clipToPadding = false
+            clearWrapperBackgrounds(postWrapper, 0)
+        }
+    }
+
+    private fun clearWrapperBackgrounds(vg: ViewGroup, depth: Int) {
+        if (depth > 3) return
+        makeTransparent(vg)
+        for (i in 0 until vg.childCount) {
+            val ch = vg.getChildAt(i) ?: continue
+            if (ch.javaClass == View::class.java) {
+                ch.visibility = View.GONE
+                ch.alpha = 0f
+                makeTransparent(ch)
+            } else if (ch is ViewGroup) {
+                ch.clipChildren = false
+                ch.clipToPadding = false
+                clearWrapperBackgrounds(ch, depth + 1)
+            } else {
+                val bg = ch.background
+                if (bg is ColorDrawable && bg.color != Color.TRANSPARENT) {
+                    ch.setBackgroundColor(Color.TRANSPARENT)
+                }
+            }
+        }
+    }
+
+    private fun makeTransparent(v: View?) {
+        if (v == null) return
+        val bg = v.background
+        if (bg is ColorDrawable && bg.color == Color.TRANSPARENT) return
+        if (bg != null) v.setBackgroundColor(Color.TRANSPARENT)
     }
 
     private fun resolveTabTitle(v: View, index: Int): String {

@@ -370,8 +370,11 @@ object FloatingBarController {
             hideByNameContains(hostBar, "AiTabSelectShadow", View.INVISIBLE)
             ensureTransparentBg(hostBar)
 
-            // Strictly pick a non-ancestor sibling so RenderNode NEVER forms a cycle!
-            val safeSource = if (sourceOverride != null && !containsView(sourceOverride, hostBar)) {
+            // Strictly pick a non-ancestor, non-descendant sibling so RenderNode NEVER forms a cycle!
+            val safeSource = if (sourceOverride != null
+                && !containsView(sourceOverride, hostBar)
+                && !containsView(hostBar, sourceOverride)
+            ) {
                 sourceOverride
             } else {
                 findSafeSourceSibling(hostBar)
@@ -489,7 +492,10 @@ object FloatingBarController {
             if (hideDividerByBg) ensureTransparentBg(tr)
             ensureTransparentBg(hostBar)
 
-            val safeSource = if (sourceOverride != null && !containsView(sourceOverride, hostBar)) {
+            val safeSource = if (sourceOverride != null
+                && !containsView(sourceOverride, hostBar)
+                && !containsView(hostBar, sourceOverride)
+            ) {
                 sourceOverride
             } else {
                 findSafeSourceSibling(hostBar)
@@ -497,6 +503,11 @@ object FloatingBarController {
             pageContainer = safeSource
 
             disableClips(origParent, hostBar, tr)
+            if (tr.parent is ViewGroup) {
+                val p1 = tr.parent as ViewGroup
+                disableClips(p1)
+                if (p1.parent is ViewGroup) disableClips(p1.parent as ViewGroup)
+            }
             removeStaleOverlays(hostBar)
             glassParent = hostBar
             val g = GlassBackdropView(ctx, tr).apply {
