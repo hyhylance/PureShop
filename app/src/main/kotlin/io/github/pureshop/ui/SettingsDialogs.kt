@@ -425,11 +425,11 @@ object SettingsDialogs {
                 HostApp.UNKNOWN -> Unit
             }
 
-            // Common hide home recommendation feed toggle (all apps, per-type configurable)
+            // Common hide home recommendation feed toggle (all apps, host-tailored per-type config)
             root.addView(
                 SettingsWidgets.switchRow(
                     act, pad,
-                    "隐藏首页推荐信息流", HomeFeedConfig.summary(app),
+                    "隐藏首页推荐信息流", HomeFeedConfig.summary(app, host),
                     true, PrefsStore.getBool(app, State.KEY_HIDE_HOME_FEED, false), true,
                     UiStyle.ActionIcon.SETTINGS, { showHomeFeedDialog(act, app, host) },
                     null, null, null
@@ -852,57 +852,66 @@ object SettingsDialogs {
         body.addView(
             SettingsWidgets.switchRow(
                 act, pad,
-                "启用首页信息流净化", "总开关：关闭时下方所有分项均不生效",
+                "启用${host.labelZh}首页信息流净化", "总开关：关闭时下方所有分项均不生效",
                 true, PrefsStore.getBool(app, State.KEY_HIDE_HOME_FEED, false), true,
                 null, null, null, null, null
             ) { v -> PrefsStore.putBool(app, State.KEY_HIDE_HOME_FEED, v) }.row
         )
         body.addView(SettingsWidgets.divider(act, pad))
-        body.addView(SettingsWidgets.sectionTitle(act, pad, "按信息流类型选择隐藏"))
+        body.addView(SettingsWidgets.sectionTitle(act, pad, "${host.labelZh}首页信息流分项"))
 
-        body.addView(
-            SettingsWidgets.switchRow(
-                act, pad,
-                "商品 / 商家推荐瀑布流", "隐藏首页双列商品推荐、猜你喜欢及附近商家信息流",
-                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_GOODS, true), true,
-                null, null, null, null, null
-            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_GOODS, v) }.row
-        )
-        body.addView(
-            SettingsWidgets.switchRow(
-                act, pad,
-                "直播 / 短视频卡片", "隐藏首页信息流中的直播间、短视频与逛逛/回放卡片",
-                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_LIVE, true), true,
-                null, null, null, null, null
-            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_LIVE, v) }.row
-        )
-        body.addView(
-            SettingsWidgets.switchRow(
-                act, pad,
-                "广告 / 推广卡片", "隐藏信息流中带有广告、推广或赞助标识的卡片",
-                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_AD, true), true,
-                null, null, null, null, null
-            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_AD, v) }.row
-        )
-        body.addView(
-            SettingsWidgets.switchRow(
-                act, pad,
-                "活动横幅 / 营销楼层", "可选：隐藏中部大促活动、百亿补贴/秒杀横幅与个性化提示条",
-                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_PROMO, false), true,
-                null, null, null, null, null
-            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_PROMO, v) }.row
-        )
-        body.addView(
-            SettingsWidgets.switchRow(
-                act, pad,
-                "底部「加载中」与防空滑", "隐藏底部加载中/没有更多 Footer，隐藏商品流后阻止继续上划",
-                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_FOOTER, true), true,
-                null, null, null, null, null
-            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_FOOTER, v) }.row
-        )
+        fun addItem(title: String, desc: String, key: String, defaultVal: Boolean) {
+            body.addView(
+                SettingsWidgets.switchRow(
+                    act, pad,
+                    title, desc,
+                    true, PrefsStore.getBool(app, key, defaultVal), true,
+                    null, null, null, null, null
+                ) { v -> PrefsStore.putBool(app, key, v) }.row
+            )
+        }
+
+        when (host) {
+            HostApp.TAOBAO -> {
+                addItem("猜你喜欢商品瀑布流", "隐藏首页下方双列商品推荐瀑布流", State.KEY_HOME_FEED_GOODS, true)
+                addItem("淘宝直播 / 逛逛短视频", "隐藏信息流中的淘宝直播、逛逛与短视频卡片", State.KEY_HOME_FEED_LIVE, true)
+                addItem("信息流广告 / 推广卡片", "隐藏信息流中的商业广告与品牌推广卡片", State.KEY_HOME_FEED_AD, true)
+                addItem("百亿补贴 / 秒杀等营销楼层", "可选：隐藏首页中部百亿补贴、淘宝秒杀等大促活动楼层", State.KEY_HOME_FEED_PROMO, false)
+            }
+            HostApp.JD -> {
+                addItem("双列商品推荐瀑布流", "隐藏首页下方「为你推荐」双列商品卡片", State.KEY_HOME_FEED_GOODS, true)
+                addItem("京东直播 / 短视频卡片", "隐藏瀑布流中的直播与短视频推荐卡片", State.KEY_HOME_FEED_LIVE, true)
+                addItem("大促横幅 / 超级秒杀楼层", "可选：隐藏首页中部购物季横幅、超级秒杀与惊喜红包卡片", State.KEY_HOME_FEED_PROMO, false)
+                addItem("底部「加载中」与防空滑", "隐藏底部加载中 Footer，隐藏商品流后禁止继续上划空滑", State.KEY_HOME_FEED_FOOTER, true)
+            }
+            HostApp.PDD -> {
+                addItem("双列商品推荐瀑布流", "隐藏首页双列商品推荐卡片", State.KEY_HOME_FEED_GOODS, true)
+                addItem("多多视频 / 直播卡片", "隐藏信息流中的多多直播与短视频卡片", State.KEY_HOME_FEED_LIVE, true)
+                addItem("广告 / 推广卡片", "隐藏带广告、推广标识的推荐卡片", State.KEY_HOME_FEED_AD, true)
+                addItem("百亿补贴 / 万人团营销横幅", "可选：隐藏首页中部百亿补贴、限时秒杀等活动横幅", State.KEY_HOME_FEED_PROMO, false)
+            }
+            HostApp.MEITUAN -> {
+                addItem("附近商家 / 团购推荐流", "隐藏首页底部「猜你喜欢」商家、外卖与团购推荐瀑布流", State.KEY_HOME_FEED_GOODS, true)
+                addItem("直播 / 短视频卡片", "保留商家流时，单独隐藏其中的直播与短视频卡片", State.KEY_HOME_FEED_LIVE, true)
+                addItem("广告 / 推广卡片", "保留商家流时，单独隐藏带广告与推广标识的卡片", State.KEY_HOME_FEED_AD, true)
+            }
+            HostApp.ELE -> {
+                addItem("附近外卖 / 商家推荐流", "隐藏首页下方的外卖商家与商品推荐列表", State.KEY_HOME_FEED_GOODS, true)
+                addItem("大促横幅 / 活动楼层", "可选：隐藏首页中的大促活动与营销横幅模块", State.KEY_HOME_FEED_PROMO, false)
+                addItem("推广 / 广告卡片", "隐藏首页接口中的广告与赞助推广模块", State.KEY_HOME_FEED_AD, true)
+            }
+            HostApp.IDLEFISH -> {
+                addItem("首页闲置商品瀑布流", "隐藏「推荐 / 关注 / 新发」下方的双列闲置商品瀑布流", State.KEY_HOME_FEED_GOODS, true)
+                addItem("底部「推荐结果不满意」提示条", "可选：隐藏首页底部的个性化推荐引导横条", State.KEY_HOME_FEED_PROMO, false)
+                addItem("推广 / 广告卡片", "保留闲置商品流时，单独隐藏带广告与推广标识的卡片", State.KEY_HOME_FEED_AD, true)
+            }
+            HostApp.UNKNOWN -> {
+                addItem("商品推荐瀑布流", "隐藏首页商品推荐信息流", State.KEY_HOME_FEED_GOODS, true)
+            }
+        }
 
         val dlg = AlertDialog.Builder(act, UiStyle.dialogTheme(act))
-            .setTitle("首页信息流分项配置 · ${host.labelZh}")
+            .setTitle("${host.labelZh}首页信息流配置")
             .setView(body)
             .setPositiveButton("完成", null)
             .create()

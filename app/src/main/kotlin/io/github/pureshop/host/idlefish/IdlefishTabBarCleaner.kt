@@ -220,35 +220,54 @@ object IdlefishTabBarCleaner {
                 val curCenterY = (minTop + maxBottom) / 2f
                 val targetCenterY = barH / 2f
                 val delta = targetCenterY - curCenterY
-                if (kotlin.math.abs(delta) > 1.5f) {
+                if (kotlin.math.abs(delta) > 1f) {
                     row.translationY = (row.translationY + delta).coerceIn(-barH * 1.2f, barH * 0.5f)
                 }
             }
         }
         if (postWrapper != null && postWrapper.height > 0) {
+            // Scale the oversized yellow「卖闲置」circle down so it sits harmoniously inside the glass
+            // capsule (matching the visual weight of the other tabs and never poking outside the rim).
+            val targetSize = barH * 0.74f
+            val desiredScale = (targetSize / postWrapper.height).coerceIn(0.56f, 0.82f)
+            postWrapper.pivotX = postWrapper.width / 2f
+            postWrapper.pivotY = postWrapper.height / 2f
+            postWrapper.scaleX = desiredScale
+            postWrapper.scaleY = desiredScale
+
             val indLoc = IntArray(2)
             val postLoc = IntArray(2)
             ind.getLocationInWindow(indLoc)
             postWrapper.getLocationInWindow(postLoc)
-            val curCenterY = (postLoc[1] - indLoc[1]) + postWrapper.height / 2f
+            val scaledH = postWrapper.height * desiredScale
+            val curCenterY = (postLoc[1] - indLoc[1]) + scaledH / 2f
             val delta = (barH / 2f) - curCenterY
-            if (kotlin.math.abs(delta) > 1.5f) {
-                postWrapper.translationY = (postWrapper.translationY + delta).coerceIn(-barH * 0.5f, barH * 0.5f)
+            if (kotlin.math.abs(delta) > 1f) {
+                postWrapper.translationY = (postWrapper.translationY + delta).coerceIn(-barH * 0.6f, barH * 0.6f)
             }
-            val desiredScale = if (postWrapper.height > barH * 1.02f) {
-                (barH * 0.94f / postWrapper.height).coerceIn(0.75f, 1f)
-            } else {
-                1f
-            }
-            postWrapper.scaleX = desiredScale
-            postWrapper.scaleY = desiredScale
         }
     }
 
     private fun collectVisualYBounds(v: View, indTopWin: Int, tmpLoc: IntArray, onRange: (Int, Int) -> Unit) {
         if (v.visibility != View.VISIBLE || v.height <= 0 || v.width <= 0) return
-        if (v is TextView || v is ImageView) {
-            if (v is TextView && v.text.isNullOrBlank()) return
+        // Skip unread badge/red-dot views so badge height does not skew icon+label vertical centering
+        if (v.id != View.NO_ID) {
+            val nm = runCatching { v.resources.getResourceEntryName(v.id).orEmpty() }.getOrDefault("")
+            if (nm.contains("badge") || nm.contains("red") || nm.contains("dot") || nm.contains("unread")) return
+        }
+        if (v is TextView) {
+            val txt = v.text?.toString()?.trim().orEmpty()
+            if (txt.isEmpty() || txt.any { it.isDigit() } || txt.length > 5) return
+            v.getLocationInWindow(tmpLoc)
+            val top = tmpLoc[1] - indTopWin
+            val bottom = top + v.height
+            onRange(top, bottom)
+            return
+        }
+        if (v is ImageView) {
+            // Skip tiny dots or full-bar background views
+            val d = v.resources.displayMetrics.density
+            if (v.height < (14 * d).toInt() || v.height > (48 * d).toInt()) return
             v.getLocationInWindow(tmpLoc)
             val top = tmpLoc[1] - indTopWin
             val bottom = top + v.height

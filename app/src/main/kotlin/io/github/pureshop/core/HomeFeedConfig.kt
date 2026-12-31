@@ -44,13 +44,46 @@ object HomeFeedConfig {
         isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_FOOTER, true)
 
     @JvmStatic
-    fun summary(ctx: Context?): String {
-        val parts = ArrayList<String>(5)
-        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)) parts.add("商品流")
-        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_LIVE, true)) parts.add("直播/视频")
-        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)) parts.add("广告")
-        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)) parts.add("活动横幅")
-        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_FOOTER, true)) parts.add("加载中")
+    fun summary(ctx: Context?, host: HostApp): String {
+        val parts = ArrayList<String>(4)
+        when (host) {
+            HostApp.TAOBAO -> {
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)) parts.add("猜你喜欢")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_LIVE, true)) parts.add("直播/逛逛")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)) parts.add("广告")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)) parts.add("营销楼层")
+            }
+            HostApp.JD -> {
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)) parts.add("商品瀑布流")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_LIVE, true)) parts.add("直播/视频")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)) parts.add("大促楼层")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_FOOTER, true)) parts.add("防加载中")
+            }
+            HostApp.PDD -> {
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)) parts.add("商品瀑布流")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_LIVE, true)) parts.add("多多视频/直播")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)) parts.add("广告")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)) parts.add("营销横幅")
+            }
+            HostApp.MEITUAN -> {
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)) parts.add("商家/团购流")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_LIVE, true)) parts.add("直播/视频")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)) parts.add("广告")
+            }
+            HostApp.ELE -> {
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)) parts.add("外卖商家流")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)) parts.add("活动横幅")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)) parts.add("广告推广")
+            }
+            HostApp.IDLEFISH -> {
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)) parts.add("闲置瀑布流")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)) parts.add("个性化提示条")
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)) parts.add("广告")
+            }
+            HostApp.UNKNOWN -> {
+                if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)) parts.add("商品流")
+            }
+        }
         return if (parts.isEmpty()) "未勾选任何类型，点齿轮配置" else "已选：${parts.joinToString("、")}（点齿轮分项配置）"
     }
 
