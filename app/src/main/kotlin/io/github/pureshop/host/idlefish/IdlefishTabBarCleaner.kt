@@ -152,14 +152,28 @@ object IdlefishTabBarCleaner {
         val row = (if (rowId != 0) ind.findViewById<View>(rowId) else null) as? ViewGroup
         val postWrapper = if (postId != 0) ind.findViewById<View>(postId) else null
 
-        // Remove native bottom/top padding designed for tall non-floating bar
+        // Remove native bottom/top padding designed for tall non-floating bar AND resize homeRoot to barH
+        // (home_indicator_root defaults to ~108dp tall; if left taller than barH, ALIGN_PARENT_BOTTOM
+        // children like indicator_item_container overflow below the floating glass capsule!)
         if (ind.paddingTop != 0 || ind.paddingBottom != 0) ind.setPadding(ind.paddingLeft, 0, ind.paddingRight, 0)
-        homeRoot?.let { if (it.paddingTop != 0 || it.paddingBottom != 0) it.setPadding(it.paddingLeft, 0, it.paddingRight, 0) }
+        homeRoot?.let {
+            if (it.paddingTop != 0 || it.paddingBottom != 0) it.setPadding(it.paddingLeft, 0, it.paddingRight, 0)
+            it.layoutParams?.let { lp ->
+                if (lp.height != barH) {
+                    lp.height = barH
+                    if (lp is ViewGroup.MarginLayoutParams) {
+                        lp.topMargin = 0
+                        lp.bottomMargin = 0
+                    }
+                    it.layoutParams = lp
+                }
+            }
+        }
         itemContainer?.let {
             if (it.paddingTop != 0 || it.paddingBottom != 0) it.setPadding(it.paddingLeft, 0, it.paddingRight, 0)
             it.translationY = 0f
             it.layoutParams?.let { lp ->
-                if (lp.height != ViewGroup.LayoutParams.MATCH_PARENT && lp.height != barH) {
+                if (lp.height != barH) {
                     lp.height = barH
                     if (lp is ViewGroup.MarginLayoutParams) {
                         lp.topMargin = 0
@@ -172,7 +186,7 @@ object IdlefishTabBarCleaner {
         if (row != null) {
             if (row.paddingTop != 0 || row.paddingBottom != 0) row.setPadding(row.paddingLeft, 0, row.paddingRight, 0)
             row.layoutParams?.let { lp ->
-                if (lp.height != ViewGroup.LayoutParams.MATCH_PARENT && lp.height != barH) {
+                if (lp.height != barH) {
                     lp.height = barH
                     if (lp is ViewGroup.MarginLayoutParams) {
                         lp.topMargin = 0
@@ -207,7 +221,7 @@ object IdlefishTabBarCleaner {
                 val targetCenterY = barH / 2f
                 val delta = targetCenterY - curCenterY
                 if (kotlin.math.abs(delta) > 1.5f) {
-                    row.translationY = (row.translationY + delta).coerceIn(-barH * 0.45f, barH * 0.35f)
+                    row.translationY = (row.translationY + delta).coerceIn(-barH * 1.2f, barH * 0.5f)
                 }
             }
         }

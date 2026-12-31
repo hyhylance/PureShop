@@ -6,7 +6,7 @@
 
 **轻量、纯净的多购物平台 LSPosed 净化与液态玻璃增强模块**
 
-[![Version](https://img.shields.io/badge/Version-2.1.3-2563EB?style=flat-square)](https://github.com/hyhylance/PureShop/releases)
+[![Version](https://img.shields.io/badge/Version-2.1.4-2563EB?style=flat-square)](https://github.com/hyhylance/PureShop/releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/hyhylance/PureShop/release.yml?style=flat-square&label=CI%20Build)](https://github.com/hyhylance/PureShop/actions)
 [![API](https://img.shields.io/badge/libxposed-API%20102-0EA5E9?style=flat-square)](https://github.com/libxposed/api)
 [![Hot Reload](https://img.shields.io/badge/Hot%20Reload-Supported-10B981?style=flat-square)](#特性亮点)
