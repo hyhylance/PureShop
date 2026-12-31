@@ -1,0 +1,79 @@
+package io.github.pureshop.host.taobao
+
+import io.github.libxposed.api.XposedModule
+import io.github.pureshop.core.HookKit
+import io.github.pureshop.core.HookState
+import io.github.pureshop.core.PrefsStore
+import io.github.pureshop.core.State
+
+/**
+ * Optional UT analytics and UTDID upload suppressor (both default OFF).
+ * Never alters UTDID generation or reads, only stops outbound upload calls.
+ */
+object TrackerBlocker {
+    const val F_TRACK = "ut_track"
+    const val F_UTDID = "utdid_upload"
+
+    private const val CLS_UT = "com.ut.mini.UTTracker"
+    private const val CLS_UTDID = "com.ta.audid.upload.UtdidUploadTask"
+
+    @JvmStatic
+    fun install(module: XposedModule, cl: ClassLoader) {
+        installUt(module, cl)
+        installUtdid(module, cl)
+    }
+
+    private fun installUt(module: XposedModule, cl: ClassLoader) {
+        val cls = HookKit.loadClass(cl, CLS_UT)
+        if (cls == null) {
+            HookState.failed(F_TRACK, "UT 统计上报拦截", "UTTracker", "类不存在")
+            return
+        }
+        for (name in arrayOf("send", "sendLog")) {
+            val ms = HookKit.findAllByName(cls, name)
+            if (ms.isEmpty()) {
+                HookState.failed(F_TRACK, "UT 统计上报拦截", name, "方法不存在")
+                continue
+            }
+            for (m in ms) {
+                if (m.returnType != Void.TYPE) continue
+                val label = "$name/${m.parameterCount}"
+                HookKit.installMethod(
+                    module, F_TRACK, "UT 统计上报拦截", label, m,
+                    HookKit.skipVoid(
+                        F_TRACK, m,
+                        { PrefsStore.getBool(State.appContext, State.KEY_BLOCK_TRACK, false) },
+                        "已拦截 UT 上报: $label"
+                    )
+                )
+            }
+        }
+    }
+
+    private fun installUtdid(module: XposedModule, cl: ClassLoader) {
+        val cls = HookKit.loadClass(cl, CLS_UTDID)
+        if (cls == null) {
+            HookState.failed(F_UTDID, "UTDID 指纹上传拦截", "UtdidUploadTask", "类不存在")
+            return
+        }
+        for (name in arrayOf("upload", "uploadFromCache", "run")) {
+            val ms = HookKit.findAllByName(cls, name)
+            if (ms.isEmpty()) {
+                HookState.failed(F_UTDID, "UTDID 指纹上传拦截", name, "方法不存在")
+                continue
+            }
+            for (m in ms) {
+                if (m.returnType != Void.TYPE) continue
+                val label = "$name/${m.parameterCount}"
+                HookKit.installMethod(
+                    module, F_UTDID, "UTDID 指纹上传拦截", label, m,
+                    HookKit.skipVoid(
+                        F_UTDID, m,
+                        { PrefsStore.getBool(State.appContext, State.KEY_BLOCK_UTDID, false) },
+                        "已拦截 UTDID 上传: $label"
+                    )
+                )
+            }
+        }
+    }
+}
