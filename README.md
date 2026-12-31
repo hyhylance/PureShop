@@ -1,106 +1,134 @@
-# PureShop（多购物平台净化与液态玻璃增强模块）
+<div align="center">
 
-由 `TaoCoinX` 演进重构而来的多购物平台 LSPosed 模块（包名 `io.github.huyang.pureshop`），基于现代 **`libxposed API 102`** 开发，支持免重启热重载（`autoHotReload=true`）。
+<img src="docs/icon.png" width="128" height="128" alt="PureShop Icon" />
 
-- **多应用调度架构**：参考 [MapAdKiller](https://github.com/ldxm666/MapAdKiller)，单一入口 `io.github.huyang.pureshop.core.MainEntry` 按宿主包名分发至隔离的 `host/taobao`、`host/jd`、`host/pdd` 模块，并跳过推送/崩溃等子进程。
-- **UI 与液态玻璃交互**：参考 [PureDuPan](https://github.com/xiyunmn/PureDuPan)，采用双层卡片设置界面、自绘 `PureToggleView` 胶囊开关（规避宿主主题差异，如京东 `720dpi` 下原生 `Switch` 退化为文字）、跟随系统/浅色/深色主题、Android 12+ 弹窗毛玻璃模糊与高光边框、液态玻璃悬浮球，以及 **淘宝 / 京东 / 拼多多三端通用的 Android 13+ AGSL 液态玻璃悬浮底栏**（含实时预览与防 `RenderNode` 循环采样保护）。
-- **语言与构建说明**：本机未安装 Android SDK / Gradle / `kotlinc`，因此沿用 **纯 Java 17 零 SDK 构建链**（`javac 17` → `D8` → 自研 AXML/ARSC → `uber-apk-signer`），无需依赖重型工具链即可数秒出包。
+# PureShop
 
-> 本模块不包含任何自动领奖、协议重放或广告结算伪造代码。
+**轻量、纯净的多购物平台 LSPosed 净化与液态玻璃增强模块**
 
-## 支持宿主与功能概览
+[![Version](https://img.shields.io/badge/Version-1.4.0-2563EB?style=flat-square)](https://github.com/hyhylance/PureShop)
+[![API](https://img.shields.io/badge/libxposed-API%20102-0EA5E9?style=flat-square)](https://github.com/libxposed/api)
+[![Hot Reload](https://img.shields.io/badge/Hot%20Reload-Supported-10B981?style=flat-square)](#特性亮点)
+[![Apps](https://img.shields.io/badge/Supported%20Apps-5-6366F1?style=flat-square)](#支持平台与功能概览)
+[![License](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=flat-square)](LICENSE)
 
-### 1. 淘宝 (`com.taobao.taobao` `10.70.30`)
+支持 **淘宝 · 京东 · 拼多多 · 美团 · 淘宝闪购** 一站式净化与底栏液态玻璃美化
 
-沿用原 `TaoCoinX v0.4.2` 全部已验证功能：
+</div>
 
-| 模块 | 类 | 挂载目标 / 说明 | 默认状态 |
-| --- | --- | --- | --- |
-| 开屏广告 / 摇一摇拦截 | `SplashBlocker` | `TopShowBootImage` / `ShakeListener#onSensorChanged` | 开 / 关 |
-| 后台更新弹窗拦截 | `UpgradeBlocker` | `ApkUpdateContext#skipUpdate`（保留强制与手动更新） | 开 |
-| PopLayer 弹窗管理 | `PopLayerGuard` | `BaseTriggerService#createLayerAndAddRequest`（记录来源 + 关键词拦截） | 关 |
-| 我的淘宝净化 | `MyTaobaoCleaner` | 隐藏「推荐」`feeds` 与「社区广场」`xProject`，长按右上角「设置」打开模块面板 | 开 |
-| 首页返回交互 | `HomeBackGuard` | 禁用返回首页自动刷新 + 首次返回弹「刷新 / 取消」并提示再次返回退出 | 开 |
-| 底栏精简 & 液态玻璃 | `TabBarCleaner` / `FloatingBarController` | 隐藏「视频」及其 `ViewAnimator` 悬浮层、红点角标隐藏、AGSL 液态玻璃悬浮底栏 | 可选 |
-| UT / UTDID 隐私拦截 | `TrackerBlocker` | 阻断 `UTTracker` 与 `UtdidUploadTask` 上报 | 关 |
-| 商品原图提取 / 只读抓包 | `PhotoOriginExtractor` / `MtopSpyHook` | 复用 `MtopFinishEvent` 只读旁路（连点版本号 5 次解锁抓包诊断） | 开 / 关 |
+---
 
-### 2. 京东 (`com.jingdong.app.mall` `16.3.0`, `versionCode=103289`)
+## 特性亮点
 
-| 模块 | 类 | 挂载目标 / 说明 | 默认状态 |
-| --- | --- | --- | --- |
-| 开屏 / 更新 / 摇一摇 / 弹窗 | `JdPurifier` | `ADActivity`、`BaseSplashView`、`UpdateInitialization`（弹窗/浮层/红点）、`HomeShakeCtrl`、`RecommendXPoplayer` | 开 / 开 / 关 / 关 |
-| 我的京东净化 | `JdMineCleaner` | 分项隐藏「我的」页 **`推荐` / `潮流好货` / `点评`**（全选隐藏时折叠整个 `PersonalRecommendContentLayout` 并跳过请求）；长按右上角「设置」（`id=cb`）打开模块面板 | 开 |
-| 消息页上拉选项框隐藏 | `JdMessageCleaner` | 完整隐藏「消息」页底部可上拉选项框（`ResizableView`、`RecommendFloatWidget`、`RecommendContentTabWidget`、`RecommendChildFrameLayout`，包含「推荐」「奶茶杏色男T恤」等热词与推荐流） | 开 |
-| 首页返回确认弹窗 | `JdHomeBackGuard` | 拦截 `MainFrameActivity#onKeyDown`（`JDHomeFragment`），弹「刷新 / 取消」并提示再次返回退出京东；「刷新」触发列表回顶与刷新；支持「取消下拉刷新」 | 开 |
-| 底栏精简、角标与液态玻璃 | `JdTabBarCleaner` / `FloatingBarController` | 动态发现并隐藏 `AiNavigationButton`（保护「首页」「我的」，隐藏后自动重排其余标签占满底栏）、隐藏 `AiRedPointView` 角标、可选隐藏「东东AI入口」、支持 AGSL 液态玻璃悬浮底栏（含实时预览） | 可选 |
+- **五大主流购物平台一站式支持**：单一模块同时适配淘宝、京东、拼多多、美团、淘宝闪购，各平台配置完全独立、互不干扰，且自动跳过推送等辅助子进程。
+- **Android 13+ 液态玻璃悬浮底栏**：内置 AGSL 实时折射液态玻璃底栏，支持悬浮间距/圆角/折射参数调节、实时预览、滑动切换触感反馈，以及低版本半透明磨砂平滑降级。
+- **现代化双层卡片设置面板**：跟随系统 / 浅色 / 深色主题自适应，支持 Android 12+ 弹窗毛玻璃模糊背景、高光边框与自定义液态玻璃悬浮球入口。
+- **现代 libxposed API 102 与热重载**：原生支持免重启热重载与内置挂载健康度诊断，模块更新后无需重启手机即可生效。
+- **克制、透明、纯净**：不包含任何自动领奖、协议重放或广告结算伪造逻辑，所有功能均可按平台自由开关。
 
-### 3. 拼多多 (`com.xunmeng.pinduoduo` `8.38.0`, `versionCode=83800`)
+---
 
-| 模块 | 类 | 挂载目标 / 说明 | 默认状态 |
-| --- | --- | --- | --- |
-| 开屏 / 弹窗拦截 | `PddPurifier` | `SplashConfig#getShowTimes` 置零、`PopupManager`（记录来源 + 关键词/全拦截） | 开 / 关 |
-| 个人中心净化 | `PddPersonalCleaner` | 隐藏「个人中心」底部商品推荐（`SpringListView` 内 `ScrollSpeedOptProductListView` 容器）及中部「广告图」横幅；长按网格中的「设置」打开模块面板 | 开 |
-| 聊天/消息页商品推荐隐藏 | `PddChatCleaner` | 隐藏「聊天」页底部商品推荐（`ChatParentProductListView` 内 `ScrollSpeedOptProductListView` 容器）并禁用嵌套上拉，完整保留全部聊天会话 | 开 |
-| 首页返回确认弹窗 | `PddHomeBackGuard` | 拦截 `MainFrameActivity#onBackPressed` / `HomeFragment#onBackPressed` / `onKeyDown`（严格校验首页根栈），弹「刷新 / 取消」并提示再次返回退出拼多多；「刷新」调用 `onBottomDoubleTap` 与列表回顶；支持「取消下拉刷新」 | 开 |
-| 底栏精简、角标与液态玻璃 | `PddTabBarCleaner` / `FloatingBarController` | 动态发现并隐藏 `PddTabView` / `TabRelativeLayout`（保护「首页」「个人中心」）、隐藏 `HomeTextView` 角标与红点、拦截 `PddTabView#e/#o` 白底绘制以启用透明 AGSL 液态玻璃悬浮底栏（含实时预览） | 可选 |
+## 支持平台与功能概览
 
-### 4. 美团 (`com.sankuai.meituan` `12.71.402`, `versionCode=1200710402`)
+> 下表中的「实测版本」为真机验证基准版本，其他相近版本通常亦可兼容。
 
-| 模块 | 类 | 挂载目标 / 说明 | 默认状态 |
-| --- | --- | --- | --- |
-| 开屏 / 弹窗 / 下拉刷新 | `MeituanPurifier` | `MTSplashAd#showAd`、`MSCPopupFragment`、`PullToRefreshView` | 开 / 关 / 关 |
-| 购物车与我的推荐隐藏 | `MeituanMineCartCleaner` | 隐藏「我的」（`MRNXTabFragment` RN Fabric）及「购物车」（`MSCTabFragment`）底部商品推荐；长按「我的」右上角「设置」打开模块面板 | 开 |
-| 首页返回确认弹窗 | `MeituanHomeBackGuard` | 拦截 `MainActivity#onBackPressed`（严格校验 `HomepageMbcFragment` 根栈） | 开 |
-| 底栏精简 & 液态玻璃 | `MeituanTabBarCleaner` / `FloatingBarController` | 动态发现并隐藏 `TabBlockV2` / `PTLinearLayout` 标签、角标隐藏、AGSL 液态玻璃悬浮底栏 | 可选 |
+### 1. 淘宝（实测版本 `10.70.30`）
 
-### 5. 淘宝闪购 (`me.ele` `12.12.39`, `versionCode=1634`)
+| 功能项 | 功能说明 | 默认状态 |
+| --- | --- | --- |
+| 跳过开屏广告 / 屏蔽摇一摇 | 跳过冷热启动开屏广告，可选禁用摇一摇跳转 | 开 / 关 |
+| 屏蔽更新弹窗 | 屏蔽后台静默更新弹窗，保留手动检查更新 | 开 |
+| 弹窗管理与关键词拦截 | 记录弹窗来源，支持按关键词或全局屏蔽活动弹窗 | 关 |
+| 我的淘宝净化 | 隐藏「我的淘宝」中的商品推荐流与「社区广场」 | 开 |
+| 首页返回保护 | 禁止返回首页时自动刷新；在首页按返回弹出「刷新 / 取消」确认，再次返回退出 | 开 |
+| 取消下拉刷新 | 阻止首页顶部下拉触发刷新，保留上拉加载更多 | 关 |
+| 底栏定制与液态玻璃 | 隐藏「视频」等冗余标签与红点角标，支持液态玻璃悬浮底栏 | 可选 |
+| 隐私上报拦截 | 可选阻断行为统计与设备标识上报，不影响正常浏览 | 关 |
+| 商品详情原图提取 | 浏览商品详情时自动提取高清原图链接，支持一键查看与复制 | 开 |
 
-| 模块 | 类 | 挂载目标 / 说明 | 默认状态 |
-| --- | --- | --- | --- |
-| 开屏 / 弹窗 / 下拉刷新 | `ElePurifier` / `EleMineCleaner` | `SplashFrameLayout` + `mtop.alsc.eleme.bootup.screen.data.get`、`elepoplayer` + `mtop.alsc.eleme.homepage.popup`、`TMSEmbedSwipeRefreshWrapperLayout` / `EMSwipeRefreshLayout` | 开 / 关 / 关 |
-| 我的页面商品推荐隐藏 | `EleMineCleaner` | 仅在 `PersonalCenterWeexFragment` 可见期间清空 `mtop.relationrecommend.*` 推荐响应，不影响首页推荐 | 开 |
-| 首页返回不刷新 | 设置页置灰显示 | 淘宝闪购原生返回首页不会自动刷新，开关置灰并提示「已默认支持」 | 默认支持 |
-| 首页返回确认弹窗 | `EleHomeBackGuard` | 拦截 `Launcher#onBackPressed`（严格校验 `HomeTMSFragment` 根栈） | 开 |
-| 底栏精简 & 液态玻璃 | `EleTabBarCleaner` / `FloatingBarController` | 拦截 `HomeTab` 标签与角标/气泡/强运营图标、AGSL 液态玻璃悬浮底栏 | 可选 |
+### 2. 京东（实测版本 `16.3.0`）
 
-## 从 TaoCoinX 迁移
+| 功能项 | 功能说明 | 默认状态 |
+| --- | --- | --- |
+| 跳过开屏 / 屏蔽更新 / 摇一摇 / 弹窗 | 屏蔽开屏广告、更新提示弹窗与红点，可选禁用摇一摇与营销弹窗 | 开 / 开 / 关 / 关 |
+| 我的京东净化 | 分项隐藏「我的」页面中的 **推荐 / 潮流好货 / 点评**，全选隐藏时自动折叠空白区域 | 开 |
+| 消息页推荐栏隐藏 | 完整隐藏「消息」页面底部可上拉推荐面板与热词推荐流 | 开 |
+| 取消进购物车自动刷新 | 切回购物车时阻止自动刷新，保留手动下拉刷新 | 关 |
+| 首页返回确认弹窗 | 在首页按返回弹出「刷新 / 取消」，再次返回退出京东；子页面返回不受影响 | 开 |
+| 取消下拉刷新 | 阻止列表顶部下拉触发刷新，保留上拉加载更多 | 关 |
+| 底栏定制与液态玻璃 | 动态隐藏底栏冗余标签（自动重排居中）、隐藏角标与东东 AI 入口，支持液态玻璃悬浮底栏 | 可选 |
 
-由于模块包名已由 `io.github.huyang.taocoinx` 变更为 `io.github.huyang.pureshop`：
-1. 安装 `build/PureShop.apk`。
-2. 在 LSPosed 管理器中 **停用或卸载旧版 `TaoCoinX`**。
-3. 启用 **`PureShop`** 并确认作用域已勾选 `淘宝`、`京东`、`拼多多`、`美团`、`淘宝闪购`。
-4. 重启对应应用即可生效（各宿主独立保存在 `<filesDir>/pureshop/prefs.json`）。
+### 3. 拼多多（实测版本 `8.38.0`）
 
-## 构建方式
+| 功能项 | 功能说明 | 默认状态 |
+| --- | --- | --- |
+| 跳过开屏 / 弹窗拦截 | 屏蔽启动开屏广告，支持弹窗来源记录与关键词/全局屏蔽 | 开 / 关 |
+| 个人中心净化 | 隐藏「个人中心」底部的商品推荐流与中部广告横幅（支持分项开关） | 开 |
+| 聊天页商品推荐隐藏 | 仅移除「聊天」页面底部的商品推荐流，完整保留全部聊天会话 | 开 |
+| 首页返回确认弹窗 | 仅在首页根界面按返回时弹出「刷新 / 取消」，搜索等子页面正常返回首页 | 开 |
+| 取消下拉刷新 | 阻止列表顶部下拉触发刷新，保留上拉加载更多 | 关 |
+| 底栏定制与液态玻璃 | 动态隐藏底栏冗余标签与红点角标，支持透明背景液态玻璃悬浮底栏 | 可选 |
+
+### 4. 美团（实测版本 `12.71.402`）
+
+| 功能项 | 功能说明 | 默认状态 |
+| --- | --- | --- |
+| 跳过开屏 / 弹窗 / 取消下拉刷新 | 拦截启动开屏广告，可选屏蔽营销弹窗与禁用列表下拉刷新 | 开 / 关 / 关 |
+| 隐藏购物车商品推荐 | 隐藏「购物车」页面底部的双列商品推荐流，完整保留已加购商品 | 开 |
+| 隐藏我的页面商品推荐 | 隐藏「我的」页面底部的双列商品推荐流，完整保留订单、钱包与常用工具 | 开 |
+| 首页返回确认弹窗 | 仅在首页根界面按返回时弹出「刷新 / 取消」，再次返回退出美团 | 开 |
+| 底栏定制与液态玻璃 | 动态隐藏底栏冗余标签与角标，支持液态玻璃悬浮底栏 | 可选 |
+
+### 5. 淘宝闪购（实测版本 `12.12.39`）
+
+| 功能项 | 功能说明 | 默认状态 |
+| --- | --- | --- |
+| 跳过开屏 / 弹窗 / 取消下拉刷新 | 拦截开屏广告视图与接口，可选屏蔽弹窗与禁用列表下拉刷新 | 开 / 关 / 关 |
+| 隐藏我的页面商品推荐 | 隐藏「我的」页面底部的推荐流与口味推荐卡片，保留会员、订单、钱包与功能入口 | 开 |
+| 首页返回不刷新 | 淘宝闪购原生返回首页不会自动刷新，设置页标注「已默认支持」 | 默认支持 |
+| 底栏定制与液态玻璃 | 支持隐藏「AI点外卖」等标签（同步屏蔽防误触）、隐藏角标气泡，支持液态玻璃悬浮底栏 | 可选 |
+
+---
+
+## 安装与使用
+
+1. 前往 [Releases](https://github.com/hyhylance/PureShop/releases) 下载安装最新 APK（模块包名：`io.github.pureshop`）。
+2. 在 **LSPosed** 管理器中启用 **PureShop**，并确认已勾选需要净化的目标应用：
+   - 淘宝（`com.taobao.taobao`）
+   - 京东（`com.jingdong.app.mall`）
+   - 拼多多（`com.xunmeng.pinduoduo`）
+   - 美团（`com.sankuai.meituan`）
+   - 淘宝闪购（`me.ele`）
+3. 重启对应的购物应用即可生效。
+4. **打开模块设置面板**：
+   - 点击屏幕边缘的 **液态玻璃悬浮球**；
+   - 关闭悬浮球后，仍可在淘宝 / 京东 / 美团「我的」页面右上角长按 **「设置」**，或在拼多多「个人中心」长按 **「设置」** 打开面板。
+
+---
+
+## 本地构建
+
+环境要求：JDK 17+、Python 3.8+
 
 ```bash
 python3 tools/build.py
 ```
 
-产物位于 `build/PureShop.apk`，签名密钥保存在 `tools/local.jks`（已加入 `.gitignore`）。
+构建完成后，已签名的安装包将输出至 `build/PureShop.apk`。
 
-## 调试命令（受随机 token 保护）
+---
 
-将 `<PKG>` 替换为 `com.taobao.taobao`、`com.jingdong.app.mall` 或 `com.xunmeng.pinduoduo`：
+## 致谢与参考
 
-```bash
-adb shell su -c cat /data/data/<PKG>/files/pureshop/cmd_token
-adb shell am broadcast -a io.github.huyang.pureshop.CMD -p <PKG> --es token <TOKEN> --es cmd HEALTH
-adb shell su -c cat /data/data/<PKG>/files/pureshop/last_cmd_result.json
-```
+感谢以下开源项目在架构设计、交互视觉与实现思路上的启发：
 
-支持的命令：`STATUS` / `HEALTH`、`TABS`、`HIDE_TAB`、`POP_RECENT`、`PHOTO_LATEST`（仅淘宝）、`SET_PREF`、`CLEAR_CAPTURE`。
+- [MapAdKiller](https://github.com/ldxm666/MapAdKiller) — 多应用单入口分发与作用域设计参考
+- [PureDuPan](https://github.com/xiyunmn/PureDuPan) — 双层卡片设置界面、弹窗毛玻璃与液态玻璃悬浮底栏视觉交互参考
+- [TaobaoCoinAssistant](https://github.com/Doplars/TaobaoCoinAssistant) — 早期购物页面结构调研参考
+- [uxian](https://github.com/TanCan1998/uxian) — LSPosed 模块工程实践参考
+- [piggyhand-fish](https://github.com/Lotuszn/piggyhand-fish) — LSPosed 模块 Hook 实践参考
 
-## 参考项目
-
-感谢以下开源项目提供的架构、UI 与实现思路参考：
-
-- [MapAdKiller](https://github.com/ldxm666/MapAdKiller) — 多应用 LSPosed 单入口分发与作用域配置架构
-- [PureDuPan](https://github.com/xiyunmn/PureDuPan) — 双层卡片设置界面、弹窗毛玻璃背景与 Android 13+ AGSL 液态玻璃悬浮底栏交互
-- [TaobaoCoinAssistant](https://github.com/Doplars/TaobaoCoinAssistant) — 早期调研淘宝页面结构参考
-- [uxian](https://github.com/TanCan1998/uxian) — 早期调研 LSPosed 模块工程结构参考
-- [piggyhand-fish](https://github.com/Lotuszn/piggyhand-fish) — 早期调研 LSPosed 模块 Hook 实践参考
+---
 
 ## 开源协议
 

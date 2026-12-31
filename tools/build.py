@@ -8,8 +8,8 @@ import axml, arsc
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TOOLS = ROOT / ".tools"
 OUT = ROOT / "build"
-PKG = "io.github.huyang.pureshop"
-CORE_PKG = "io.github.huyang.pureshop.core"
+PKG = "io.github.pureshop"
+CORE_PKG = "io.github.pureshop.core"
 SCOPES = [
     "com.taobao.taobao",
     "com.jingdong.app.mall",
@@ -19,7 +19,7 @@ SCOPES = [
 ]
 LABEL = "PureShop"
 DESC = "多购物平台净化与液态玻璃增强模块，支持淘宝 / 京东 / 拼多多 / 美团 / 淘宝闪购 (libxposed API 102，支持热重载)"
-VERSION_NAME = "1.3.3"
+VERSION_NAME = "1.4.0"
 VERSION_CODE = int(time.strftime("%m%d%H%M"))
 BUILD_STAMP = time.strftime("%m%d-%H%M%S")
 
@@ -133,7 +133,8 @@ def main():
     unsigned_apk = OUT / "PureShop-unsigned.apk"
     manifest_bytes = axml.build_manifest(PKG, VERSION_CODE, VERSION_NAME, LABEL, DESC, SCOPES)
     arsc_bytes = arsc.build_arsc(PKG, SCOPES)
-    icon_bytes = make_icon_png(144)
+    custom_icon = ROOT / "docs/ic_launcher.png"
+    icon_bytes = custom_icon.read_bytes() if custom_icon.exists() else make_icon_png(144)
     mod_prop = (
         f"id={PKG}\n"
         f"name={LABEL}\n"
