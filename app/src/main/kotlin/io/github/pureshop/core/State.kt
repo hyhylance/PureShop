@@ -36,6 +36,11 @@ object State {
     const val KEY_HIDDEN_TABS = "hidden_tabs"
     const val KEY_DISABLE_PULL_REFRESH = "disable_pull_refresh"
     const val KEY_HIDE_HOME_FEED = "hide_home_feed"
+    const val KEY_HOME_FEED_GOODS = "home_feed_goods"
+    const val KEY_HOME_FEED_LIVE = "home_feed_live"
+    const val KEY_HOME_FEED_AD = "home_feed_ad"
+    const val KEY_HOME_FEED_PROMO = "home_feed_promo"
+    const val KEY_HOME_FEED_FOOTER = "home_feed_footer"
 
     // Taobao-specific switches
     const val KEY_BLOCK_TRACK = "block_track"

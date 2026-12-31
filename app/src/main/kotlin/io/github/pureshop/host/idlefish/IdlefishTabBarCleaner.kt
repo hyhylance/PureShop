@@ -3,9 +3,11 @@ package io.github.pureshop.host.idlefish
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.pureshop.core.HookKit
@@ -90,6 +92,7 @@ object IdlefishTabBarCleaner {
             ind.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 if (PrefsStore.getBool(State.appContext, State.KEY_FLOATING_BAR_ENABLED, false)) {
                     clearWhiteChrome(v as ViewGroup)
+                    centerTabsInGlass(v)
                 }
             }
         }
@@ -99,17 +102,15 @@ object IdlefishTabBarCleaner {
             clearWhiteChrome(ind)
             bgView?.visibility = View.GONE
             bgView?.alpha = 0f
-            // Shift itemContainer up so tabs sit vertically centered inside the floating glass bar
-            if (itemContainer != null && itemContainer.top > 0) {
-                val shiftY = -(itemContainer.top - ((ind.height - itemContainer.height) / 2f)).coerceAtLeast(0f)
-                itemContainer.translationY = shiftY
-                postWrapper?.translationY = shiftY * 0.55f
-            }
+            centerTabsInGlass(ind)
         } else {
             bgView?.visibility = View.VISIBLE
             bgView?.alpha = 1f
             itemContainer?.translationY = 0f
+            row.translationY = 0f
             postWrapper?.translationY = 0f
+            postWrapper?.scaleX = 1f
+            postWrapper?.scaleY = 1f
         }
 
         // Keep center yellow「卖闲置」post_wrapper aligned with ThirdMainTabView even when tabs are hidden
@@ -131,6 +132,120 @@ object IdlefishTabBarCleaner {
         // instead of sampling indicator_bg (which is a child of ind).
         FloatingBarController.attachOrUpdate(FloatingBarController.Mode.IDLEFISH, ind, row, null)
         FloatingBarController.notifySelection(ind)
+        if (glassOn) {
+            ind.post { centerTabsInGlass(ind) }
+        }
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private fun centerTabsInGlass(ind: ViewGroup) {
+        val barH = ind.height
+        if (barH <= 0) return
+        val pkg = ind.context.packageName
+        val rootId = ind.resources.getIdentifier("home_indicator_root", "id", pkg)
+        val containerId = ind.resources.getIdentifier("indicator_item_container", "id", pkg)
+        val rowId = ind.resources.getIdentifier("indicator_itmes", "id", pkg)
+        val postId = ind.resources.getIdentifier("post_wrapper", "id", pkg)
+
+        val homeRoot = (if (rootId != 0) ind.findViewById<View>(rootId) else null) as? ViewGroup
+        val itemContainer = (if (containerId != 0) ind.findViewById<View>(containerId) else null) as? ViewGroup
+        val row = (if (rowId != 0) ind.findViewById<View>(rowId) else null) as? ViewGroup
+        val postWrapper = if (postId != 0) ind.findViewById<View>(postId) else null
+
+        // Remove native bottom/top padding designed for tall non-floating bar
+        if (ind.paddingTop != 0 || ind.paddingBottom != 0) ind.setPadding(ind.paddingLeft, 0, ind.paddingRight, 0)
+        homeRoot?.let { if (it.paddingTop != 0 || it.paddingBottom != 0) it.setPadding(it.paddingLeft, 0, it.paddingRight, 0) }
+        itemContainer?.let {
+            if (it.paddingTop != 0 || it.paddingBottom != 0) it.setPadding(it.paddingLeft, 0, it.paddingRight, 0)
+            it.translationY = 0f
+            it.layoutParams?.let { lp ->
+                if (lp.height != ViewGroup.LayoutParams.MATCH_PARENT && lp.height != barH) {
+                    lp.height = barH
+                    if (lp is ViewGroup.MarginLayoutParams) {
+                        lp.topMargin = 0
+                        lp.bottomMargin = 0
+                    }
+                    it.layoutParams = lp
+                }
+            }
+        }
+        if (row != null) {
+            if (row.paddingTop != 0 || row.paddingBottom != 0) row.setPadding(row.paddingLeft, 0, row.paddingRight, 0)
+            row.layoutParams?.let { lp ->
+                if (lp.height != ViewGroup.LayoutParams.MATCH_PARENT && lp.height != barH) {
+                    lp.height = barH
+                    if (lp is ViewGroup.MarginLayoutParams) {
+                        lp.topMargin = 0
+                        lp.bottomMargin = 0
+                    }
+                    row.layoutParams = lp
+                }
+            }
+            // Remove per-tab top/bottom padding & measure actual icon+text vertical bounds inside ind
+            val indLoc = IntArray(2)
+            ind.getLocationInWindow(indLoc)
+            var minTop = Int.MAX_VALUE
+            var maxBottom = Int.MIN_VALUE
+            val childLoc = IntArray(2)
+            for (i in 0 until row.childCount) {
+                val tab = row.getChildAt(i) ?: continue
+                if (tab.visibility != View.VISIBLE) continue
+                if (tab.javaClass.simpleName.contains("ThirdMainTab")) continue
+                if (tab.paddingTop != 0 || tab.paddingBottom != 0) {
+                    tab.setPadding(tab.paddingLeft, 0, tab.paddingRight, 0)
+                }
+                if (tab is LinearLayout) {
+                    tab.gravity = Gravity.CENTER
+                }
+                collectVisualYBounds(tab, indLoc[1], childLoc) { t, b ->
+                    if (t < minTop) minTop = t
+                    if (b > maxBottom) maxBottom = b
+                }
+            }
+            if (minTop < maxBottom) {
+                val curCenterY = (minTop + maxBottom) / 2f
+                val targetCenterY = barH / 2f
+                val delta = targetCenterY - curCenterY
+                if (kotlin.math.abs(delta) > 1.5f) {
+                    row.translationY = (row.translationY + delta).coerceIn(-barH * 0.45f, barH * 0.35f)
+                }
+            }
+        }
+        if (postWrapper != null && postWrapper.height > 0) {
+            val indLoc = IntArray(2)
+            val postLoc = IntArray(2)
+            ind.getLocationInWindow(indLoc)
+            postWrapper.getLocationInWindow(postLoc)
+            val curCenterY = (postLoc[1] - indLoc[1]) + postWrapper.height / 2f
+            val delta = (barH / 2f) - curCenterY
+            if (kotlin.math.abs(delta) > 1.5f) {
+                postWrapper.translationY = (postWrapper.translationY + delta).coerceIn(-barH * 0.5f, barH * 0.5f)
+            }
+            val desiredScale = if (postWrapper.height > barH * 1.02f) {
+                (barH * 0.94f / postWrapper.height).coerceIn(0.75f, 1f)
+            } else {
+                1f
+            }
+            postWrapper.scaleX = desiredScale
+            postWrapper.scaleY = desiredScale
+        }
+    }
+
+    private fun collectVisualYBounds(v: View, indTopWin: Int, tmpLoc: IntArray, onRange: (Int, Int) -> Unit) {
+        if (v.visibility != View.VISIBLE || v.height <= 0 || v.width <= 0) return
+        if (v is TextView || v is ImageView) {
+            if (v is TextView && v.text.isNullOrBlank()) return
+            v.getLocationInWindow(tmpLoc)
+            val top = tmpLoc[1] - indTopWin
+            val bottom = top + v.height
+            onRange(top, bottom)
+            return
+        }
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                collectVisualYBounds(v.getChildAt(i), indTopWin, tmpLoc, onRange)
+            }
+        }
     }
 
     @SuppressLint("DiscouragedApi")

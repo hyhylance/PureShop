@@ -1,0 +1,131 @@
+package io.github.pureshop.core
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+
+/**
+ * Per-type configuration and classification helpers for "隐藏首页推荐信息流".
+ * Allows users to selectively hide goods waterfall, live/short-video cards,
+ * ad/promoted cards, mid-page promo banners, and load-more footers.
+ */
+object HomeFeedConfig {
+    private val liveKeywords = arrayOf("直播", "直播中", "观看", "短视频", "回放", "多多视频", "逛逛", "正在直播")
+    private val adKeywords = arrayOf("广告", "推广", "赞助", "品牌广告", "商业推广")
+    private val promoKeywords = arrayOf(
+        "百亿补贴", "限时秒杀", "超级秒杀", "新年购物季", "万人团", "大牌补贴",
+        "惊喜红包", "立即使用", "推荐结果不满意", "开启个性化"
+    )
+    private val footerKeywords = arrayOf("加载中", "正在加载", "上拉加载", "没有更多", "松手加载", "继续上滑")
+
+    @JvmStatic
+    fun isEnabled(ctx: Context?): Boolean =
+        PrefsStore.getBool(ctx, State.KEY_HIDE_HOME_FEED, false)
+
+    @JvmStatic
+    fun hideGoods(ctx: Context?): Boolean =
+        isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)
+
+    @JvmStatic
+    fun hideLiveVideo(ctx: Context?): Boolean =
+        isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_LIVE, true)
+
+    @JvmStatic
+    fun hideAds(ctx: Context?): Boolean =
+        isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)
+
+    @JvmStatic
+    fun hidePromo(ctx: Context?): Boolean =
+        isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)
+
+    @JvmStatic
+    fun hideFooterAndClamp(ctx: Context?): Boolean =
+        isEnabled(ctx) && PrefsStore.getBool(ctx, State.KEY_HOME_FEED_FOOTER, true)
+
+    @JvmStatic
+    fun summary(ctx: Context?): String {
+        val parts = ArrayList<String>(5)
+        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_GOODS, true)) parts.add("商品流")
+        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_LIVE, true)) parts.add("直播/视频")
+        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_AD, true)) parts.add("广告")
+        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_PROMO, false)) parts.add("活动横幅")
+        if (PrefsStore.getBool(ctx, State.KEY_HOME_FEED_FOOTER, true)) parts.add("加载中")
+        return if (parts.isEmpty()) "未勾选任何类型，点齿轮配置" else "已选：${parts.joinToString("、")}（点齿轮分项配置）"
+    }
+
+    @JvmStatic
+    fun isFooterView(v: View): Boolean {
+        val cn = v.javaClass.simpleName
+        if (cn.contains("Footer", ignoreCase = true) || cn.contains("LoadMore", ignoreCase = true)
+            || cn.contains("Loading", ignoreCase = true)
+        ) {
+            return true
+        }
+        return containsAnyText(v, footerKeywords, 0, 20)
+    }
+
+    @JvmStatic
+    fun isLiveVideoCard(v: View): Boolean {
+        val cn = v.javaClass.simpleName
+        if (cn.contains("Live", ignoreCase = true) || cn.contains("Video", ignoreCase = true)) {
+            return true
+        }
+        return containsAnyText(v, liveKeywords, 0, 28)
+    }
+
+    @JvmStatic
+    fun isAdCard(v: View): Boolean {
+        val cn = v.javaClass.simpleName
+        if (cn.contains("Advert", ignoreCase = true) || cn.contains("AdCard", ignoreCase = true)) {
+            return true
+        }
+        return containsAnyText(v, adKeywords, 0, 16)
+    }
+
+    @JvmStatic
+    fun isPromoBannerCard(v: View): Boolean =
+        containsAnyText(v, promoKeywords, 0, 32)
+
+    @JvmStatic
+    fun shouldHideListChild(ctx: Context?, child: View, parentWidth: Int): Boolean {
+        if (!isEnabled(ctx)) return false
+        if (hideFooterAndClamp(ctx) && isFooterView(child)) return true
+        val w = child.width
+        val h = child.height
+        val isWaterfall = parentWidth > 0 && w > parentWidth * 0.32f && w < parentWidth * 0.58f && h > 150
+        val isFullWidthBanner = parentWidth > 0 && w >= parentWidth * 0.72f && h > 110
+        if (isWaterfall) {
+            if (hideAds(ctx) && isAdCard(child)) return true
+            if (hideLiveVideo(ctx) && isLiveVideoCard(child)) return true
+            if (hideGoods(ctx)) return true
+            return false
+        }
+        if (isFullWidthBanner) {
+            if (hideAds(ctx) && isAdCard(child)) return true
+            if (hideLiveVideo(ctx) && isLiveVideoCard(child)) return true
+            if (hidePromo(ctx) && isPromoBannerCard(child)) return true
+        }
+        return false
+    }
+
+    private fun containsAnyText(v: View, keywords: Array<String>, depth: Int, maxLen: Int): Boolean {
+        if (depth > 5) return false
+        val cd = v.contentDescription?.toString()?.trim().orEmpty()
+        if (cd.isNotEmpty() && cd.length <= maxLen * 3 && keywords.any { cd.contains(it) }) {
+            return true
+        }
+        if (v is TextView) {
+            val t = v.text?.toString()?.trim().orEmpty()
+            if (t.isNotEmpty() && t.length <= maxLen && keywords.any { t.contains(it) }) {
+                return true
+            }
+        }
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                if (containsAnyText(v.getChildAt(i), keywords, depth + 1, maxLen)) return true
+            }
+        }
+        return false
+    }
+}

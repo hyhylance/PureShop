@@ -5,6 +5,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import io.github.libxposed.api.XposedModule
+import io.github.pureshop.core.HomeFeedConfig
 import io.github.pureshop.core.HookKit
 import io.github.pureshop.core.HookState
 import io.github.pureshop.core.PrefsStore
@@ -62,17 +63,33 @@ object MeituanMineCartCleaner {
             )
             HookKit.installMethod(module, "mt_home_feed", "隐藏首页推荐信息流", "RecyclerView#onLayout", ol) { chain ->
                 val res = chain.proceed()
-                val v = chain.thisObject as? View ?: return@installMethod res
+                val v = chain.thisObject as? ViewGroup ?: return@installMethod res
                 val rn = if (v.id != View.NO_ID) runCatching { v.resources.getResourceEntryName(v.id).orEmpty() }.getOrDefault("") else ""
                 if (rn == "feed_recycler") {
-                    val hide = PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)
-                    val target = if (hide) View.GONE else View.VISIBLE
-                    if (v.visibility != target) {
-                        v.visibility = target
-                        v.alpha = if (hide) 0f else 1f
-                        if (hide) {
+                    val ctx = State.appContext
+                    val hideAll = HomeFeedConfig.hideGoods(ctx)
+                    if (hideAll) {
+                        if (v.visibility != View.GONE) {
+                            v.visibility = View.GONE
+                            v.alpha = 0f
                             if (v.bottom > v.top) v.bottom = v.top
                             HookState.hit("mt_home_feed")
+                        }
+                    } else {
+                        if (v.visibility != View.VISIBLE) {
+                            v.visibility = View.VISIBLE
+                            v.alpha = 1f
+                        }
+                        if (HomeFeedConfig.isEnabled(ctx) && v.width > 0) {
+                            for (i in 0 until v.childCount) {
+                                val ch = v.getChildAt(i) ?: continue
+                                if (HomeFeedConfig.shouldHideListChild(ctx, ch, v.width) && ch.visibility != View.GONE) {
+                                    ch.visibility = View.GONE
+                                    ch.alpha = 0f
+                                    if (ch.bottom > ch.top) ch.bottom = ch.top
+                                    HookState.hit("mt_home_feed")
+                                }
+                            }
                         }
                     }
                 }
@@ -135,7 +152,7 @@ object MeituanMineCartCleaner {
                         val isHomeFeed = !isMineFeed && !isCartFeed
                         val blockMine = isMineFeed && PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_MINE_RECOMMEND, true)
                         val blockCart = isCartFeed && PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_CART_RECOMMEND, true)
-                        val blockHome = isHomeFeed && PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)
+                        val blockHome = isHomeFeed && HomeFeedConfig.hideGoods(State.appContext)
                         if (blockMine || blockCart || blockHome) {
                             val origResp = chain.proceed()
                             val label = when {

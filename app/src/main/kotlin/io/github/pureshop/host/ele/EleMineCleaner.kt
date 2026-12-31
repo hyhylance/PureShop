@@ -1,6 +1,7 @@
 package io.github.pureshop.host.ele
 
 import io.github.libxposed.api.XposedModule
+import io.github.pureshop.core.HomeFeedConfig
 import io.github.pureshop.core.HookKit
 import io.github.pureshop.core.HookState
 import io.github.pureshop.core.PopupLog
@@ -48,7 +49,7 @@ object EleMineCleaner {
                         val hideMine = isMineFeedApi(api)
                             && PrefsStore.getBool(State.appContext, State.KEY_HIDE_ELE_MINE_RECOMMEND, true)
                         val hideHome = isHomeFeedApi(api)
-                            && PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)
+                            && HomeFeedConfig.isEnabled(State.appContext)
                         if (hideMine || hideHome) {
                             val cleaned = if (hideMine) sanitizeMineFeeds(res, api) else sanitizeHomeFeeds(res, api)
                             sanitizedCache[thiz] = cleaned
@@ -97,22 +98,35 @@ object EleMineCleaner {
 
     private fun clearHomeFeedArraysOnly(obj: JSONObject, prefix: String, cleared: MutableList<String>, depth: Int) {
         if (depth > 4) return
+        val ctx = State.appContext
+        val hideGoods = HomeFeedConfig.hideGoods(ctx)
+        val hideAds = HomeFeedConfig.hideAds(ctx)
+        val hideLive = HomeFeedConfig.hideLiveVideo(ctx)
+        val hidePromo = HomeFeedConfig.hidePromo(ctx)
         val keys = obj.keys().asSequence().toList()
         for (k in keys) {
             val kl = k.lowercase()
-            if (kl.contains("kingkong") || kl.contains("banner") || kl.contains("nav")
+            if (kl.contains("kingkong") || kl.contains("nav")
                 || kl.contains("tab") || kl.contains("category") || kl.contains("channel")
                 || kl.contains("icon") || kl.contains("header") || kl.contains("search")
                 || kl.contains("filter") || kl.contains("sort")
             ) continue
+            val isPromoKey = kl.contains("banner") || kl.contains("promo") || kl.contains("activity") || kl.contains("marketing")
+            if (isPromoKey && !hidePromo) continue
             val v = obj.opt(k)
             val fullKey = "$prefix.$k"
             when (v) {
                 is JSONArray -> {
+                    val isAdKey = kl.contains("advert") || kl.contains("sponsor") || kl.startsWith("ad_") || kl.endsWith("_ad")
+                    val isLiveKey = kl.contains("live") || kl.contains("video")
                     val isFeedKey = kl.contains("restaurant") || kl.contains("shop") || kl.contains("store")
                         || kl.contains("feed") || kl.contains("recommend") || kl.contains("item")
                         || kl.contains("card") || kl.contains("list") || kl.contains("data")
-                    if (isFeedKey && v.length() > 0) {
+                    val shouldClear = (isAdKey && hideAds)
+                        || (isLiveKey && hideLive)
+                        || (isPromoKey && hidePromo)
+                        || (!isAdKey && !isLiveKey && !isPromoKey && isFeedKey && hideGoods)
+                    if (shouldClear && v.length() > 0) {
                         runCatching {
                             obj.put(k, JSONArray())
                             cleared.add("$fullKey(${v.length()})")
@@ -120,7 +134,7 @@ object EleMineCleaner {
                     }
                 }
                 is JSONObject -> clearHomeFeedArraysOnly(v, fullKey, cleared, depth + 1)
-                is Boolean -> if (kl.contains("hasmore") || kl.contains("hasnext")) {
+                is Boolean -> if (hideGoods && (kl.contains("hasmore") || kl.contains("hasnext"))) {
                     runCatching { obj.put(k, false) }
                 }
             }

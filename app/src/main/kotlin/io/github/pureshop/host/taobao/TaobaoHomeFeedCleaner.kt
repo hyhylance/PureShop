@@ -1,9 +1,9 @@
 package io.github.pureshop.host.taobao
 
 import io.github.libxposed.api.XposedModule
+import io.github.pureshop.core.HomeFeedConfig
 import io.github.pureshop.core.HookKit
 import io.github.pureshop.core.HookState
-import io.github.pureshop.core.PrefsStore
 import io.github.pureshop.core.ReflectUtil
 import io.github.pureshop.core.State
 import org.json.JSONArray
@@ -30,7 +30,7 @@ object TaobaoHomeFeedCleaner {
                 val thiz = chain.thisObject
                 val res = chain.proceed()
                 if (thiz != null && res is ByteArray
-                    && PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)
+                    && HomeFeedConfig.isEnabled(State.appContext)
                 ) {
                     sanitizedCache[thiz]?.let { return@installMethod it }
                     val api = (ReflectUtil.callNoArg(thiz, "getApi") as? String)?.lowercase().orEmpty()
@@ -107,7 +107,18 @@ object TaobaoHomeFeedCleaner {
         if (biz.contains("search") || biz.contains("header") || biz.contains("kingkong")
             || biz.contains("icon") || biz.contains("navi") || biz.contains("tab")
         ) return false
-        return biz.contains("recommend") || biz.contains("guess") || biz.contains("feed")
+        val ctx = State.appContext
+        val isLive = biz.contains("live") || biz.contains("video") || biz.contains("guang") || biz.contains("zhibo")
+        if (isLive) return HomeFeedConfig.hideLiveVideo(ctx)
+        val isAd = biz.contains("advert") || biz.contains("sponsor") || biz.contains("tanx")
+            || biz.startsWith("ad_") || biz.endsWith("_ad")
+        if (isAd) return HomeFeedConfig.hideAds(ctx)
+        val isPromo = biz.contains("banner") || biz.contains("promo") || biz.contains("subsidy")
+            || biz.contains("seckill") || biz.contains("miaosha") || biz.contains("juhuasuan")
+            || biz.contains("baiyi") || biz.contains("activity") || biz.contains("marketing")
+        if (isPromo) return HomeFeedConfig.hidePromo(ctx)
+        val isGoods = biz.contains("recommend") || biz.contains("guess") || biz.contains("feed")
             || biz.contains("main_rec") || biz.contains("item_") || biz.contains("card_")
+        return isGoods && HomeFeedConfig.hideGoods(ctx)
     }
 }

@@ -3,15 +3,15 @@ package io.github.pureshop.host.pdd
 import android.view.View
 import android.view.ViewGroup
 import io.github.libxposed.api.XposedModule
+import io.github.pureshop.core.HomeFeedConfig
 import io.github.pureshop.core.HookKit
 import io.github.pureshop.core.HookState
-import io.github.pureshop.core.PrefsStore
 import io.github.pureshop.core.ReflectUtil
 import io.github.pureshop.core.State
 
 /**
- * Hides PDD homepage 2-column recommendation waterfall feed when State.KEY_HIDE_HOME_FEED is ON,
- * while preserving the top search bar, tabs, banners, and kingkong shortcut icons.
+ * Selectively hides PDD homepage feed items by configured type (goods waterfall, live/video,
+ * ads, promo banners, and load-more footer) while preserving search bar and shortcut icons.
  */
 object PddHomeFeedCleaner {
     private const val F_HOME_FEED = "pdd_home_feed"
@@ -27,11 +27,11 @@ object PddHomeFeedCleaner {
                         val root = ReflectUtil.callNoArg(chain.thisObject, "getView") as? View
                         if (root != null) {
                             root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                                if (PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)) {
+                                if (HomeFeedConfig.isEnabled(State.appContext)) {
                                     sweepWaterfallCards(v)
                                 }
                             }
-                            if (PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)) {
+                            if (HomeFeedConfig.isEnabled(State.appContext)) {
                                 root.post { sweepWaterfallCards(root) }
                             }
                         }
@@ -51,15 +51,21 @@ object PddHomeFeedCleaner {
             if (cn.contains("ProductListView") || cn.contains("RecyclerView")) {
                 val parentW = node.width
                 if (parentW > 0) {
+                    val ctx = State.appContext
                     var hid = 0
                     for (i in 0 until node.childCount) {
                         val ch = node.getChildAt(i) ?: continue
-                        val w = ch.width
-                        val h = ch.height
-                        if (w > parentW * 0.32f && w < parentW * 0.58f && h > 150) {
-                            if (ch.visibility != View.GONE) {
+                        if (HomeFeedConfig.shouldHideListChild(ctx, ch, parentW)) {
+                            if (ch.visibility != View.GONE || ch.height > 0) {
                                 ch.visibility = View.GONE
                                 ch.alpha = 0f
+                                if (ch.bottom > ch.top) ch.bottom = ch.top
+                                ch.layoutParams?.let { lp ->
+                                    if (lp.height != 0) {
+                                        lp.height = 0
+                                        ch.layoutParams = lp
+                                    }
+                                }
                                 hid++
                             }
                         }

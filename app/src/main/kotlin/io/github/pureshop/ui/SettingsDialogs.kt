@@ -31,6 +31,7 @@ import android.widget.TextView
 import android.widget.Toast
 import io.github.pureshop.core.BuildInfo
 import io.github.pureshop.core.FloatingEntry
+import io.github.pureshop.core.HomeFeedConfig
 import io.github.pureshop.core.HookState
 import io.github.pureshop.core.HostApp
 import io.github.pureshop.core.PopupLog
@@ -424,13 +425,14 @@ object SettingsDialogs {
                 HostApp.UNKNOWN -> Unit
             }
 
-            // Common hide home recommendation feed toggle (all apps)
+            // Common hide home recommendation feed toggle (all apps, per-type configurable)
             root.addView(
                 SettingsWidgets.switchRow(
                     act, pad,
-                    "隐藏首页推荐信息流", "隐藏首页底部的商品/内容推荐瀑布流，保留顶部搜索与快捷入口",
+                    "隐藏首页推荐信息流", HomeFeedConfig.summary(app),
                     true, PrefsStore.getBool(app, State.KEY_HIDE_HOME_FEED, false), true,
-                    null, null, null, null, null
+                    UiStyle.ActionIcon.SETTINGS, { showHomeFeedDialog(act, app, host) },
+                    null, null, null
                 ) { v -> PrefsStore.putBool(app, State.KEY_HIDE_HOME_FEED, v) }.row
             )
 
@@ -836,6 +838,75 @@ object SettingsDialogs {
                 }
             }
         }
+        SettingsWidgets.showSubDialog(dlg, d, true)
+    }
+
+    private fun showHomeFeedDialog(act: Activity, app: Context, host: HostApp) {
+        val d = act.resources.displayMetrics.density
+        val pad = (18 * d).roundToInt()
+        val body = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (4 * d).roundToInt(), pad, (6 * d).roundToInt())
+        }
+
+        body.addView(
+            SettingsWidgets.switchRow(
+                act, pad,
+                "启用首页信息流净化", "总开关：关闭时下方所有分项均不生效",
+                true, PrefsStore.getBool(app, State.KEY_HIDE_HOME_FEED, false), true,
+                null, null, null, null, null
+            ) { v -> PrefsStore.putBool(app, State.KEY_HIDE_HOME_FEED, v) }.row
+        )
+        body.addView(SettingsWidgets.divider(act, pad))
+        body.addView(SettingsWidgets.sectionTitle(act, pad, "按信息流类型选择隐藏"))
+
+        body.addView(
+            SettingsWidgets.switchRow(
+                act, pad,
+                "商品 / 商家推荐瀑布流", "隐藏首页双列商品推荐、猜你喜欢及附近商家信息流",
+                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_GOODS, true), true,
+                null, null, null, null, null
+            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_GOODS, v) }.row
+        )
+        body.addView(
+            SettingsWidgets.switchRow(
+                act, pad,
+                "直播 / 短视频卡片", "隐藏首页信息流中的直播间、短视频与逛逛/回放卡片",
+                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_LIVE, true), true,
+                null, null, null, null, null
+            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_LIVE, v) }.row
+        )
+        body.addView(
+            SettingsWidgets.switchRow(
+                act, pad,
+                "广告 / 推广卡片", "隐藏信息流中带有广告、推广或赞助标识的卡片",
+                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_AD, true), true,
+                null, null, null, null, null
+            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_AD, v) }.row
+        )
+        body.addView(
+            SettingsWidgets.switchRow(
+                act, pad,
+                "活动横幅 / 营销楼层", "可选：隐藏中部大促活动、百亿补贴/秒杀横幅与个性化提示条",
+                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_PROMO, false), true,
+                null, null, null, null, null
+            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_PROMO, v) }.row
+        )
+        body.addView(
+            SettingsWidgets.switchRow(
+                act, pad,
+                "底部「加载中」与防空滑", "隐藏底部加载中/没有更多 Footer，隐藏商品流后阻止继续上划",
+                true, PrefsStore.getBool(app, State.KEY_HOME_FEED_FOOTER, true), true,
+                null, null, null, null, null
+            ) { v -> PrefsStore.putBool(app, State.KEY_HOME_FEED_FOOTER, v) }.row
+        )
+
+        val dlg = AlertDialog.Builder(act, UiStyle.dialogTheme(act))
+            .setTitle("首页信息流分项配置 · ${host.labelZh}")
+            .setView(body)
+            .setPositiveButton("完成", null)
+            .create()
+        track(dlg)
         SettingsWidgets.showSubDialog(dlg, d, true)
     }
 

@@ -4,6 +4,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
+import io.github.pureshop.core.HomeFeedConfig
 import io.github.pureshop.core.HookKit
 import io.github.pureshop.core.HookState
 import io.github.pureshop.core.PrefsStore
@@ -49,13 +50,28 @@ object IdlefishMineHomeCleaner {
                         }
                     }
                     "nested_recycler_view" -> {
-                        val hide = PrefsStore.getBool(State.appContext, State.KEY_HIDE_HOME_FEED, false)
-                        if (hide) {
+                        val ctx = State.appContext
+                        val hideAll = HomeFeedConfig.hideGoods(ctx)
+                        if (hideAll) {
                             collapseView(vg)
                             HookState.hit(F_HOME_FEED)
-                        } else if (vg.visibility == View.GONE) {
-                            vg.visibility = View.VISIBLE
-                            vg.alpha = 1f
+                        } else {
+                            if (vg.visibility == View.GONE) {
+                                vg.visibility = View.VISIBLE
+                                vg.alpha = 1f
+                            }
+                            if (HomeFeedConfig.isEnabled(ctx) && vg.width > 0) {
+                                for (i in 0 until vg.childCount) {
+                                    val ch = vg.getChildAt(i) ?: continue
+                                    if (HomeFeedConfig.shouldHideListChild(ctx, ch, vg.width)) {
+                                        collapseView(ch)
+                                        HookState.hit(F_HOME_FEED)
+                                    }
+                                }
+                            }
+                        }
+                        if (HomeFeedConfig.hidePromo(ctx)) {
+                            hidePersonalizeTip(vg.rootView)
                         }
                     }
                 }
@@ -97,6 +113,22 @@ object IdlefishMineHomeCleaner {
                 lp.height = 0
                 v.layoutParams = lp
             }
+        }
+    }
+
+    private fun hidePersonalizeTip(node: View?) {
+        if (node == null) return
+        if (node is TextView) {
+            val t = node.text?.toString().orEmpty()
+            if (t.contains("推荐结果不满意") || t.contains("开启个性化")) {
+                val parent = node.parent as? View ?: node
+                collapseView(parent)
+                HookState.hit(F_HOME_FEED)
+                return
+            }
+        }
+        if (node is ViewGroup) {
+            for (i in 0 until node.childCount) hidePersonalizeTip(node.getChildAt(i))
         }
     }
 
