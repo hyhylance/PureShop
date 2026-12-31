@@ -46,6 +46,15 @@ public final class EleTabBarCleaner {
                         }
                         return chain.proceed();
                     });
+                } else if ((n.equals("isTouchInAiButton") || n.equals("isVoiceLongPressEnabledForEntry"))
+                    && m.getReturnType() == boolean.class) {
+                    HookKit.installMethod(module, F_TAB, "底栏净化", "HomeTab#" + n, m, chain -> {
+                        if (isAiTabHidden()) {
+                            HookState.hit(F_TAB);
+                            return false;
+                        }
+                        return chain.proceed();
+                    });
                 } else if ((n.equals("initViews") || n.equals("onAttachedToWindow")
                     || n.equals("updateTabView") || n.equals("setHomeTabSelected")
                     || n.equals("setSelectPage") || n.equals("reloadTabs"))
@@ -97,12 +106,16 @@ public final class EleTabBarCleaner {
                                     col.setVisibility(View.GONE);
                                     HookState.hit(F_TAB);
                                 }
+                                col.setEnabled(false);
+                                col.setClickable(false);
                             } else if (col.getVisibility() == View.GONE) {
                                 String rn = resName(col);
                                 if (rn.contains("spacer")) {
                                     col.setVisibility(View.INVISIBLE);
                                 } else if (!rn.contains("substitute")) {
                                     col.setVisibility(View.VISIBLE);
+                                    col.setEnabled(true);
+                                    if (rn.startsWith("bgView")) col.setClickable(true);
                                 }
                             }
                         }
@@ -168,6 +181,14 @@ public final class EleTabBarCleaner {
         Set<String> cur = new LinkedHashSet<>(hiddenTabs());
         if (hide) cur.add(title); else cur.remove(title);
         PrefsStore.putString(State.appContext, State.KEY_HIDDEN_TABS, String.join(",", cur));
+    }
+
+    private static boolean isAiTabHidden() {
+        for (String t : hiddenTabs()) {
+            String tl = t.toLowerCase();
+            if (tl.contains("ai") || t.contains("千问") || t.contains("点外卖")) return true;
+        }
+        return false;
     }
 
     public static boolean isProtected(String title) { return title != null && PROTECTED.contains(title); }
