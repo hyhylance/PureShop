@@ -187,7 +187,8 @@ public final class MainEntry extends XposedModule {
             return cls.equals("com.jingdong.app.mall.MainFrameActivity");
         }
         if (State.currentHost == HostApp.PDD) {
-            return cls.equals("com.xunmeng.pinduoduo.ui.activity.MainFrameActivity");
+            return cls.equals("com.xunmeng.pinduoduo.ui.activity.HomeActivity")
+                || cls.equals("com.xunmeng.pinduoduo.ui.activity.MainFrameActivity");
         }
         if (State.currentHost == HostApp.MEITUAN) {
             return cls.equals("com.meituan.android.pt.homepage.activity.MainActivity");

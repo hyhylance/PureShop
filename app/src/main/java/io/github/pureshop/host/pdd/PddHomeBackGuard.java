@@ -24,25 +24,34 @@ import java.lang.reflect.Method;
 public final class PddHomeBackGuard {
     private static final String F_BACK = "pdd_home_back";
     private static final String CLS_MAIN = "com.xunmeng.pinduoduo.ui.activity.MainFrameActivity";
+    private static final String CLS_HOME_ACT = "com.xunmeng.pinduoduo.ui.activity.HomeActivity";
     private static final String CLS_HOME = "com.xunmeng.pinduoduo.app_home.HomeFragment";
 
     private PddHomeBackGuard() {}
 
+    private static boolean isPddMainActivity(String cls) {
+        return CLS_HOME_ACT.equals(cls) || CLS_MAIN.equals(cls);
+    }
+
     public static void install(XposedModule module, ClassLoader cl) {
         hookDisablePullRefresh(module, cl);
-        try {
-            Class<?> main = cl.loadClass(CLS_MAIN);
-            Method obp = main.getDeclaredMethod("onBackPressed");
-            HookKit.installMethod(module, F_BACK, "首页返回刷新确认", "MainFrameActivity#onBackPressed", obp, chain -> {
-                HookState.entry(F_BACK);
-                Object thiz = chain.getThisObject();
-                if (thiz instanceof Activity && handleBack((Activity) thiz, null, "onBackPressed")) {
-                    return null;
-                }
-                return chain.proceed();
-            });
-        } catch (Throwable t) {
-            HookState.failed(F_BACK, "首页返回刷新确认", "MainFrameActivity#onBackPressed", t.getClass().getSimpleName());
+        for (String actClsName : new String[]{CLS_HOME_ACT, CLS_MAIN}) {
+            try {
+                Class<?> actCls = cl.loadClass(actClsName);
+                Method obp = actCls.getDeclaredMethod("onBackPressed");
+                HookKit.installMethod(module, F_BACK, "首页返回刷新确认", actCls.getSimpleName() + "#onBackPressed", obp, chain -> {
+                    HookState.entry(F_BACK);
+                    Object thiz = chain.getThisObject();
+                    if (thiz instanceof Activity && handleBack((Activity) thiz, null, actCls.getSimpleName() + "#onBackPressed")) {
+                        return null;
+                    }
+                    return chain.proceed();
+                });
+            } catch (NoSuchMethodException ignored) {
+                // Subclass inherits onBackPressed from superclass (already hooked)
+            } catch (Throwable t) {
+                HookState.failed(F_BACK, "首页返回刷新确认", actClsName + "#onBackPressed", t.getClass().getSimpleName());
+            }
         }
 
         try {
@@ -52,7 +61,7 @@ public final class PddHomeBackGuard {
                 HookState.entry(F_BACK);
                 Object frag = chain.getThisObject();
                 Activity act = State.currentActivity.get();
-                if (act != null && CLS_MAIN.equals(act.getClass().getName())
+                if (act != null && isPddMainActivity(act.getClass().getName())
                     && handleBack(act, frag, "HomeFragment#onBackPressed")) {
                     return true;
                 }
@@ -66,7 +75,7 @@ public final class PddHomeBackGuard {
             Method okd = Activity.class.getDeclaredMethod("onKeyDown", int.class, KeyEvent.class);
             HookKit.installMethod(module, F_BACK, "首页返回刷新确认", "Activity#onKeyDown", okd, chain -> {
                 Object thiz = chain.getThisObject();
-                if (thiz instanceof Activity && CLS_MAIN.equals(thiz.getClass().getName())) {
+                if (thiz instanceof Activity && isPddMainActivity(thiz.getClass().getName())) {
                     Integer code = (Integer) chain.getArg(0);
                     KeyEvent ev = (KeyEvent) chain.getArg(1);
                     if (code != null && code == KeyEvent.KEYCODE_BACK
