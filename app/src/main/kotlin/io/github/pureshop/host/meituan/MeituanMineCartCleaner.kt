@@ -42,6 +42,9 @@ object MeituanMineCartCleaner {
         ).toByteArray(StandardCharsets.UTF_8)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val observed = WeakHashMap<View, Boolean>()
+    private val cartRoots = WeakHashMap<View, Boolean>()
+    private val hiddenCartChildren = WeakHashMap<View, Boolean>()
+    private val cartMaxScroll = WeakHashMap<View, Int>()
     private val hiddenHomeHeights = WeakHashMap<View, Int>()
 
     @JvmStatic
@@ -120,7 +123,8 @@ object MeituanMineCartCleaner {
                 res
             }
         }
-        // Directly hook View#onLayout for MSC Cart blink.b so late-rendered cold-start carts are always cleaned
+        // Directly hook View#onLayout for MSC Cart blink.* container (class name varies across Meituan
+        // builds: blink.b / blink.c / blink.d ...) so cached or late-rendered carts are ALWAYS cleaned.
         runCatching {
             val ol = View::class.java.getDeclaredMethod(
                 "onLayout",
@@ -133,8 +137,9 @@ object MeituanMineCartCleaner {
             HookKit.installMethod(module, F_CART, "购物车推荐视图兜底", "View#onLayout(blink)", ol) { chain ->
                 val res = chain.proceed()
                 val v = chain.thisObject as? View
-                if (v != null && v.javaClass.name == "com.meituan.msc.mmpviews.scroll.blink.b"
-                    && PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_CART_RECOMMEND, true)
+                if (v != null
+                    && v.javaClass.name.startsWith("com.meituan.msc.mmpviews.scroll.blink.")
+                    && isInsideCartFragment(v)
                 ) {
                     cleanCartBlinkContainer(v)
                 }
@@ -344,6 +349,7 @@ object MeituanMineCartCleaner {
     }
 
     private fun attachObserver(root: View, isMine: Boolean) {
+        if (!isMine) cartRoots[root] = true
         if (observed.containsKey(root)) return
         observed[root] = true
         root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> sweep(v, isMine) }
@@ -355,55 +361,112 @@ object MeituanMineCartCleaner {
         }
     }
 
+    private fun isInsideCartFragment(v: View): Boolean {
+        var cur: View? = v
+        var depth = 0
+        if (cartRoots.isNotEmpty()) {
+            while (cur != null && depth++ < 28) {
+                if (cartRoots.containsKey(cur)) return true
+                cur = cur.parent as? View
+            }
+            return false
+        }
+        // Fallback when cartRoots is empty (e.g., hot reload while Cart is already visible)
+        val actName = State.currentActivity.get()?.javaClass?.simpleName.orEmpty()
+        if (actName != "MainActivity") return false
+        while (cur != null && depth++ < 28) {
+            if (cur.id != View.NO_ID) {
+                val rn = runCatching { cur.resources.getResourceEntryName(cur.id).orEmpty() }.getOrDefault("")
+                if (rn == "main" || rn == "msc_tab_fragment") return true
+            }
+            cur = cur.parent as? View
+        }
+        return false
+    }
+
     private fun sweep(root: View?, isMine: Boolean) {
         if (root == null || !root.isShown) return
+        if (!isMine) cartRoots[root] = true
         val hideMine = isMine && PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_MINE_RECOMMEND, true)
         val hideCart = !isMine && PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_CART_RECOMMEND, true)
         val toolsBottom = if (isMine) findToolsBottomY(root) else 0
-        if (!isMine && hideCart) cleanCartBlinkContainer(root)
+        if (!isMine) cleanCartBlinkContainer(root)
         walk(root, isMine, hideMine, hideCart, toolsBottom)
     }
 
     private fun cleanCartBlinkContainer(node: View?) {
         if (node == null) return
-        if (node.javaClass.name == "com.meituan.msc.mmpviews.scroll.blink.b" && node is ViewGroup) {
+        if (node.javaClass.name.startsWith("com.meituan.msc.mmpviews.scroll.blink.") && node is ViewGroup) {
             if (!observed.containsKey(node)) {
                 observed[node] = true
                 node.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                    if (PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_CART_RECOMMEND, true)) {
-                        cleanCartBlinkContainer(v)
-                    }
+                    cleanCartBlinkContainer(v)
                 }
             }
-            val parentW = node.width
-            if (parentW <= 0) return
-            var minCardTop = Int.MAX_VALUE
-            var hiddenCards = 0
-            for (i in 0 until node.childCount) {
-                val ch = node.getChildAt(i) ?: continue
-                val w = ch.width
-                val h = ch.height
-                if (w > parentW * 0.30f && w < parentW * 0.60f && h > 150) {
-                    if (ch.top in 1 until minCardTop) minCardTop = ch.top
-                    if (ch.visibility != View.GONE) {
-                        ch.visibility = View.GONE
-                        ch.alpha = 0f
-                        hiddenCards++
-                    }
-                }
-            }
-            if (minCardTop < Int.MAX_VALUE) {
+            val hideCart = PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_CART_RECOMMEND, true)
+            if (!hideCart) {
                 for (i in 0 until node.childCount) {
                     val ch = node.getChildAt(i) ?: continue
-                    if (ch.top >= minCardTop && ch.visibility != View.GONE) {
-                        ch.visibility = View.GONE
-                        ch.alpha = 0f
+                    if (hiddenCartChildren.remove(ch) != null) {
+                        ch.visibility = View.VISIBLE
+                        ch.alpha = 1f
                     }
                 }
-                if (node.bottom > minCardTop + 40) node.bottom = minCardTop + 40
-                if (hiddenCards > 0) HookState.hit(F_CART)
+                (node.parent as? View)?.let { cartMaxScroll.remove(it) }
+            } else if (node.width > 0 && node.childCount > 1) {
+                val parentW = node.width
+                var minCardTop = Int.MAX_VALUE
+                var hiddenCards = 0
+                for (i in 0 until node.childCount) {
+                    val ch = node.getChildAt(i) ?: continue
+                    val w = ch.width
+                    val h = ch.height
+                    if (w > parentW * 0.30f && w < parentW * 0.60f && h > 150) {
+                        if (ch.top in 1 until minCardTop) minCardTop = ch.top
+                        hiddenCartChildren[ch] = true
+                        if (ch.visibility != View.GONE || ch.alpha != 0f) {
+                            ch.visibility = View.GONE
+                            ch.alpha = 0f
+                            hiddenCards++
+                        }
+                    }
+                }
+                if (minCardTop < Int.MAX_VALUE) {
+                    for (i in 0 until node.childCount) {
+                        val ch = node.getChildAt(i) ?: continue
+                        if (ch.top >= minCardTop) {
+                            hiddenCartChildren[ch] = true
+                            if (ch.visibility != View.GONE || ch.alpha != 0f) {
+                                ch.visibility = View.GONE
+                                ch.alpha = 0f
+                            }
+                        }
+                    }
+                    val targetBottom = minCardTop + 40
+                    if (node.bottom > targetBottom) node.bottom = targetBottom
+                    val scroller = node.parent as? View
+                    if (scroller != null) {
+                        val maxScroll = (targetBottom - scroller.height).coerceAtLeast(0)
+                        cartMaxScroll[scroller] = maxScroll
+                        if (scroller.scrollY > maxScroll) {
+                            scroller.scrollTo(scroller.scrollX, maxScroll)
+                        }
+                        if (!observed.containsKey(scroller)) {
+                            observed[scroller] = true
+                            scroller.setOnScrollChangeListener { v, scrollX, scrollY, _, _ ->
+                                if (PrefsStore.getBool(State.appContext, State.KEY_HIDE_MT_CART_RECOMMEND, true)) {
+                                    val limit = cartMaxScroll[v] ?: return@setOnScrollChangeListener
+                                    if (scrollY > limit) {
+                                        v.scrollTo(scrollX, limit)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (hiddenCards > 0) HookState.hit(F_CART)
+                    return
+                }
             }
-            return
         }
         if (node is ViewGroup) {
             for (i in 0 until node.childCount) cleanCartBlinkContainer(node.getChildAt(i))
